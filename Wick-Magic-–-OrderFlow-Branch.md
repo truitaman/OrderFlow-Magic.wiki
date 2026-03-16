@@ -1,9 +1,3 @@
----
-id: orderflow
-sidebar_label: OrderFlow Magic
-title: Wick Magic – OrderFlow Branch
----
-
 # 🌊 Wick Magic – OrderFlow 
 **Entries driven by real market pressure. Not candles. Not RSI. The actual order book.**
 _Read what institutions are doing. Trade alongside them._
