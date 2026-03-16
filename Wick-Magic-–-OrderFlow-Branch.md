@@ -1,10 +1,10 @@
 ---
 id: orderflow
 sidebar_label: OrderFlow Magic
-title: Wick Magic – OrderFlow Branch
+title: OrderFlow Magic 
 ---
 
-# 🌊 Wick Magic – OrderFlow Branch
+# 🌊 Wick Magic – OrderFlow 
 **Entries driven by real market pressure. Not candles. Not RSI. The actual order book.**
 _Read what institutions are doing. Trade alongside them._
 
@@ -208,7 +208,7 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 
 ## 🔹 8. The OrderFlow Sidebar
 
-When `USE_ORDERFLOW: true`, the sidebar replaces classic TA metrics with live OrderFlow diagnostics:
+When you enable `USE_ORDERFLOW: true`, the sidebar replaces classic TA metrics with live OrderFlow diagnostics:
 
 | Label | What it shows |
 |-------|---------------|
