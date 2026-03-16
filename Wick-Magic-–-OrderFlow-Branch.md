@@ -1,7 +1,7 @@
 ---
 id: orderflow
 sidebar_label: OrderFlow Magic
-title: OrderFlow Magic 
+title: Wick Magic – OrderFlow Branch
 ---
 
 # 🌊 Wick Magic – OrderFlow 
