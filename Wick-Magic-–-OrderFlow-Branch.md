@@ -239,7 +239,7 @@ When `USE_ORDERFLOW: true`, the sidebar replaces classic TA metrics with live Or
 
 The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH` at Binance, 5m candles.
 
-
+![orderflow-USDT-ETH](https://github.com/user-attachments/assets/41ae9a87-d779-4e15-9c03-709fbab17ccc)
 
 ### What happened:
 - ✅ S/R confluence zone detected at ~2199 (5m + 4h support cluster, 19 touches)
