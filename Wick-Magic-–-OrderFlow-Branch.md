@@ -12,18 +12,18 @@ _Read what institutions are doing. Trade alongside them._
 
 ## 🔹 1. What is OrderFlow Trading?
 
-Most trading strategies read **candles** — they look at where price has been and try to predict where it goes next. That's called **technical analysis**.
+Most trading strategies read **candles** — they look at where the price has been and try to predict where it goes next. That's called **technical analysis**.
 
 OrderFlow is different. Instead of looking at the past, it looks at **what is happening right now** in the live market.
 
 There are two live data sources:
 
 ### 📖 The Order Book
-The order book is a real-time list of every pending buy and sell order sitting on the exchange. Think of it like a two-sided auction:
+The order book is a real-time list of all pending buy and sell orders on the exchange. Think of it like a two-sided auction:
 - The **bid side** = buyers waiting to buy (their price and amount)
 - The **ask side** = sellers waiting to sell (their price and amount)
 
-When there are significantly more buyers than sellers by volume, the market has **bullish pressure**. When sellers dominate, it has **bearish pressure**.
+When there are significantly more buyers than sellers by volume, the market has **bullish pressure**. When sellers dominate, it puts bearish pressure on the market.
 
 Wick Magic calculates this as an **imbalance score** from -1 (pure selling pressure) to +1 (pure buying pressure). This is the core signal.
 
@@ -40,7 +40,7 @@ This is the same information professional traders on trading floors have used fo
 
 ## 🔹 2. The Machine Learning Engine
 
-One of the most powerful parts of the OrderFlow branch is that it **calibrates itself autoMagically** using a custom Genetic Algorithm (GA).
+One of the most powerful parts of the OrderFlow Magic is that it **calibrates itself autoMagically** using a custom Genetic Algorithm (GA).
 
 ### What is a Genetic Algorithm?
 A genetic algorithm mimics evolution. Instead of hard-coding "buy when imbalance > 0.35", the algorithm:
@@ -67,7 +67,7 @@ The GA trains on **combined imbalance** — a weighted blend of:
 - The live order book imbalance (what is sitting there right now)
 - The PTH delta (what trades actually executed in the last 90 seconds)
 
-This makes the GA's training data richer than pure order book snapshots, because it captures the difference between passive liquidity and active aggression.
+This makes the GA's training data richer than pure order-book snapshots, as it captures the distinction between passive liquidity and active aggression.
 
 ---
 
@@ -75,24 +75,22 @@ This makes the GA's training data richer than pure order book snapshots, because
 
 Even with a perfect orderflow signal, buying in the middle of nowhere is risky. Wick Magic adds a **multi-timeframe S/R gate** that ensures entries only happen near meaningful price levels.
 
-### Three Timeframes, One Confluence Zone
+Wick Magic automatically identifies key price levels across three timeframes (short, medium, and daily) and looks for areas where multiple timeframes agree on the same zone. These are **confluence zones** — price areas where the market has historically respected boundaries from multiple angles.
 
-Wick Magic computes pivot levels from three timeframes simultaneously:
-- **Period** (e.g., 5m) — short-term micro structure
-- **Period Long** (e.g., 4h) — intermediate structure
-- **Period Day** (1440m) — daily structure and major levels
+When S/R confluence is enabled, orderflow entries are only allowed when the price is **near one of these confirmed zones**. This prevents buying randomly in the middle of nowhere and instead anchors every entry to a level the market actually cares about.
 
-Each pivot is scored by:
-- **Touches** — how many times price has respected this level
-- **Recency** — more recent touches score higher
-- **Volume** — levels formed with high volume are stronger
-- **ATR clustering** — nearby levels are merged into a single zone using the pair's ATR
+**Practical example:**
+> ETH is falling toward 2233. That level has been respected multiple times on both the 4h and daily timeframe. Price reaches 2240 — within 1% of the zone. The orderflow signal turns bullish → **entry at a real support level, not random noise**.
+
+Two settings control how strict this filter is:
+- **S/R Proximity (%)** — how close to the level price needs to be
+- **S/R Confluence Zone (%)** — how tightly levels from different timeframes must agree to count as one zone
 
 ### What Confluence Means
 A level becomes a **confluence zone** when pivots from two or more timeframes agree within the `S/R Confluence Zone (%)` distance. A 5m pivot at 2260 and a 4h pivot at 2263 with a 1% confluence zone = one strong zone at 2261.5.
 
 ### The Proximity Gate
-When `S/R Confluence` is enabled, Wick Magic only allows entries when price is within `S/R Proximity (%)` of a confirmed zone. This prevents buying in no-man's-land between levels.
+When `S/R Confluence` is enabled, Wick Magic only allows entries when the price is within `S/R Proximity (%)` of a confirmed zone. This prevents buying in no-man 's-land between levels.
 
 **Practical example:**
 > ETH is at 2242. There is a 4h support zone at 2233 and a daily support at 2230, creating a confluence zone at ~2231. Price is 0.5% above the zone. With `SR_PROXIMITY_PCT: 1%`, the bot is ready to enter. The OF signal fires bullish → **entry executed at a real support level, not random**.
@@ -103,15 +101,11 @@ This is what separates a meaningful entry from a noise trade.
 
 ## 🔹 4. Bull & Bear Trap Detection
 
-Markets sometimes create fake moves to shake out traders before reversing. A **bull trap** pushes price up sharply while real sell orders flood in. A **bear trap** pushes price down while buyers are quietly accumulating.
+Markets sometimes fake a move to shake out traders before reversing. A **bull trap** is a sharp push upward that quickly reverses. A **bear trap** is a sudden drop that quickly bounces back.
 
-Wick Magic detects these by comparing two things:
-- **WVAP** (Volume-Weighted Average Price of the order book) — where the money is concentrated
-- **Simple average price** of order book levels — where prices sit without weighting
+Wick Magic cross-checks the order book shape against the actual trade tape to detect when a price move looks suspicious — when what the book shows and what's actually trading don't match. If a bull trap is detected, the entry is blocked. If a bear trap is detected, the rebuy is blocked.
 
-When WVAP deviates significantly from the simple average (beyond an auto-tuned standard deviation threshold):
-- **Spike UP + tape is actually selling** → Bull trap detected → entry blocked 🐂
-- **Spike DOWN + tape is actually buying** → Bear trap detected → rebuy blocked 🐻
+You'll see `🪤 Trap guard: CLEAR` or `🐻 Bear trap` live in the sidebar. This protection is on by default.
 
 This runs automatically when `ORDERFLOW_TRAP_GUARD` is active (default: on). You'll see `🪤 Trap guard: CLEAR` or `🐻 Bear trap` in the sidebar in real time.
 
@@ -119,7 +113,7 @@ This runs automatically when `ORDERFLOW_TRAP_GUARD` is active (default: on). You
 
 ## 🔹 5. Institutional Absorption
 
-When large players (institutions, market makers) are defending a price level, they absorb incoming sell pressure without allowing price to drop. This shows up as:
+When large players (institutions, market makers) are defending a price level, they absorb incoming sell pressure without allowing the price to drop. This shows up as:
 - High sell volume on tape
 - Price barely moving
 - Strong bid side holding in the order book
