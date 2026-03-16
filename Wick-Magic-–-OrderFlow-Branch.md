@@ -152,7 +152,7 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 
 | Setting | Description | Default |
 |---------|-------------|--------:|
-| Enable Orderflow Mode | Master switch. All entries and rebuys driven by live OB imbalance and tape. Legacy DCA disabled. | false |
+| Enable Orderflow Mode | Master switch. All entries and rebuys driven by live OB imbalance and tape.  | false |
 | PTH Tape Confirmation | Checks delta ratio, net delta and price drift from the last 90 seconds of real trades | true |
 | Institutional Absorption | Detect large players defending levels by absorbing sell pressure | false |
 | Trap Guard | Block entries on bull traps and rebuys on bear traps | true |
