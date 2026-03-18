@@ -295,7 +295,7 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | Setting | Description | Default |
 |---------|-------------|--------:|
 | S/R Confluence | Enable multi-timeframe pivot detection and confluence scoring | true |
-| S/R Proximity (%) | Max distance from a S/R zone to allow entry | 1.0 |
+| S/R Proximity (%) | Max distance from a S/R zone to allow entry | 1 |
 | S/R Confluence Zone (%) | Max gap between timeframe pivots to merge into one zone | 1.0 |
 
 ### 🧊 Iceberg Detection
