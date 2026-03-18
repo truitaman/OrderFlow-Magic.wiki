@@ -70,7 +70,7 @@ When you add a **brand new pair** that Gunbot has never traded before, the GA st
 
 This ensures the very first trade fires with properly calibrated thresholds tuned to current market conditions, instead of relying on static fallback values that may not match this pair's behavior.
 
-**Restarting the bot does not reset samples.** All collected samples, calibrated thresholds, and calibration timers are stored in the pair's `customStratStore`, which persists to disk. A restart simply reloads the existing data and picks up where it left off — no recalibration or re-warmup needed.
+**Restarting the bot does not reset samples.** All collected samples, calibrated thresholds, and calibration timers are stored in the pair's `Store`, which persists to disk. A restart simply reloads the existing data and picks up where it left off — no recalibration or re-warmup needed.
 
 Re-buys are **never blocked** by warmup — only fresh entries without an existing bag. If you prefer to start trading immediately on new pairs using fallback thresholds, you can disable this in the GUI.
 
