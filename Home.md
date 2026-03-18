@@ -412,7 +412,7 @@ You can also run **both at once**: set Orderflow Mode off with Partial Sell: Ord
 
 - **S/R Proximity at 1%** is the sweet spot for most pairs on 5m. Go to 0.75% for tighter entries on BTC/ETH. Go to 1.5% for lower-liquidity pairs.
 
-- **Watch `🧬 GA samples`** — for the first few hours after deployment, the GA is in warmup mode using fallback thresholds (0.35 by default). With Warmup Sampling enabled (recommended), entries are blocked entirely until enough samples are collected. Give it time — the first calibrated trade will be much better than a fallback trade.
+- **Watch `🧬 GA samples`** — when you add a new pair for the first time, the GA is in warmup mode using fallback thresholds (0.35 by default). With Warmup Sampling enabled (recommended), entries are blocked entirely until enough samples are collected. Give it time — the first calibrated trade will be much better than a fallback trade. Restarting the bot does not reset progress — samples persist across restarts.
 
 - **Exit: Ignore Side enabled** is recommended for partial sell mode. The OF exit doesn't need a fully bearish orderbook — it just needs the market to not be extreme-bullish. Much more responsive for taking partials on rallies.
 
