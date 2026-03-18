@@ -1,4 +1,4 @@
-# 🌊 Wick Magic – OrderFlow 
+# 🌊 OrderFlow - Magic
 **Entries driven by real market pressure. Not candles. Not RSI. The actual order book.**
 _Read what institutions are doing. Trade alongside them._
 
