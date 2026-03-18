@@ -66,11 +66,13 @@ The GA trains on a **sliding window** of samples — by default up to 1000 candl
 
 ### Warmup Sampling
 
-When you first deploy the strategy or restart the bot, the GA has zero samples to work with. By default, **Warmup Sampling** is enabled — this blocks new orderflow entries until enough calibration samples have been collected (default 200 samples, which takes roughly 15 hours on 5m candles or 45 hours on 15m candles).
+When you add a **brand new pair** that Gunbot has never traded before, the GA starts with zero samples — there's no historical data to calibrate against. By default, **Warmup Sampling** is enabled — this blocks new orderflow entries until enough calibration samples have been collected (default 200 samples, which takes roughly 15 hours on 5m candles or 45 hours on 15m candles).
 
 This ensures the very first trade fires with properly calibrated thresholds tuned to current market conditions, instead of relying on static fallback values that may not match this pair's behavior.
 
-Re-buys are **never blocked** by warmup — only fresh entries without an existing bag. If you prefer to start trading immediately using fallback thresholds after a restart, you can disable this in the GUI.
+**Restarting the bot does not reset samples.** All collected samples, calibrated thresholds, and calibration timers are stored in the pair's `customStratStore`, which persists to disk. A restart simply reloads the existing data and picks up where it left off — no recalibration or re-warmup needed.
+
+Re-buys are **never blocked** by warmup — only fresh entries without an existing bag. If you prefer to start trading immediately on new pairs using fallback thresholds, you can disable this in the GUI.
 
 You'll see the warmup progress in the sidebar: `🧬 GA samples 45 / 200 ⛔` means entries are blocked until the counter reaches 200. Once the minimum is reached, the ⛔ disappears and the GA runs its first calibration.
 
