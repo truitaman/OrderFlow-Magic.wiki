@@ -67,9 +67,13 @@ When S/R Confluence is enabled, Wick Magic only allows entries when the price is
 This is what separates a meaningful entry from a noise trade.
 ---
 ## 🔹 4. Bull & Bear Trap Detection
+
 Markets sometimes fake a move to shake out traders before reversing. A **bull trap** is a sharp push upward that quickly reverses. A **bear trap** is a sudden drop that quickly bounces back.
+
 Wick Magic cross-checks the order book shape against the actual trade tape to detect when a price move looks suspicious — when what the book shows and what's actually trading don't match. If a bull trap is detected, the entry is blocked. If a bear trap is detected, the rebuy is blocked.
+
 You'll see `🪤 Trap guard: CLEAR` or `🐻 Bear trap` live in the sidebar. This protection is on by default.
+
 ---
 ## 🔹 5. Institutional Absorption
 When large players (institutions, market makers) are defending a price level, they absorb incoming sell pressure without allowing the price to drop. This shows up as:
@@ -140,8 +144,9 @@ Two settings control this feature:
 Both are available in the GUI under the OrderFlow section. Lower floor = more aggressive selling during dumps, higher floor = more conservative.
 ---
 ## 🔹 9. Same Quote Ratio for Sells
-When enabled, partial sells keep the same quote ratio used on entries instead of recalculating size only from the current bag value. This helps align partial exits with your per-trade risk profile and FGI Mimix scaling, so capital usage stays consistent across the whole position lifecycle.
-Without this setting, partial sell sizes are computed from the current bag — which can drift from the original entry sizing when FGI scaling or other dynamic factors change between entry and exit.
+
+#### When enabled, partial sells keep the same quote ratio used on entries instead of recalculating size only from the current bag value. This helps align partial exits with your per-trade risk profile and FGI Mimix scaling, so capital usage stays consistent across the whole position lifecycle.
+#### Without this setting, partial sell sizes are computed from the current bag — which can drift from the original entry sizing when FGI scaling or other dynamic factors change between entry and exit.
 ---
 ## 🔹 10. OrderFlow Presets
 Two pre-tuned profiles for the OrderFlow branch:
