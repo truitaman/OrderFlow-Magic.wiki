@@ -145,8 +145,10 @@ Both are available in the GUI under the OrderFlow section. Lower floor = more ag
 ---
 ## 🔹 9. Same Quote Ratio for Sells
 
-#### When enabled, partial sells keep the same quote ratio used on entries instead of recalculating size only from the current bag value. This helps align partial exits with your per-trade risk profile and FGI Mimix scaling, so capital usage stays consistent across the whole position lifecycle.
-#### Without this setting, partial sell sizes are computed from the current bag — which can drift from the original entry sizing when FGI scaling or other dynamic factors change between entry and exit.
+When enabled, partial sells keep the same quote ratio used on entries instead of recalculating size only from the current bag value. This helps align partial exits with your per-trade risk profile and FGI Mimix scaling, so capital usage stays consistent across the whole position lifecycle.
+
+Without this setting, partial sell sizes are computed from the current bag — which can drift from the original entry sizing when FGI scaling or other dynamic factors change between entry and exit.
+
 ---
 ## 🔹 10. OrderFlow Presets
 Two pre-tuned profiles for the OrderFlow branch:
@@ -273,49 +275,3 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 - 🐋 Absorption: tape was selling but price was stable → institutional defense confirmed
 - Partial sell executed. Break-even dropped.
 **What the sidebar showed at entry time:**
-```
-🌊 Signal       BULLISH
-⚖️ Imbalance    0.6134
-🟢 Buy threshold  0.5801 ✓  (imbalance above threshold)
-🧬 GA samples   1031 / 200 ✓
-🪤 Trap guard   CLEAR
-🔬 PTH trades   1000 (3s ago)
-🏗️ S/R gate     ON (±1.0%)
-```
----
-## 🔹 14. OrderFlow vs Classic Branch
-| Feature | Classic (TA) | OrderFlow |
-|---------|:------------:|:---------:|
-| Entry signal | Heikin Ashi, RSI, WRI, breakouts | Live OB imbalance + PTH tape |
-| DCA | Configurable drop % ladder | Rebuy via OF signal near S/R |
-| Self-adapting | No (fixed thresholds) | Yes (GA recalibrates every 4h) |
-| Partial sell | HA-candle or grouped legacy | OF exit gate (bearish signal) |
-| Dump protection | None | Lowers profit floor during confirmed dumps |
-| Trap protection | None | Bull/bear trap detection |
-| Institutional detection | None | Absorption pattern recognition |
-| S/R gating | None | Multi-timeframe confluence scoring |
-| Session gating | None | Institution Hours (scout or block) |
-| Auto-compounding | None | Compound Profits (cumulative PnL offset) |
-| Warmup protection | None | Warmup Sampling (blocks entries until GA calibrated) |
-| Best for | Trending markets, all pairs | Liquid pairs, BTC/ETH/SOL |
-You can also run **both at once**: set Orderflow Mode off with Partial Sell: Orderflow Gate on to use classic TA entries but OF-driven partial exits. This lets you test the exit engine independently before committing to full OrderFlow mode.
----
-## 🔹 15. Tips & Best Practices
-- **Start with `orderflow_scalp`** on BTC or ETH. These pairs have deep order books and high PTH trade counts (1000+ samples every minute), giving the GA the best training data.
-- **Don't touch the GA params** until you understand why. The defaults (pop 60, gens 220, 200 min samples) are tuned to balance speed vs accuracy. Increasing gens improves calibration but takes longer.
-- **S/R Proximity at 1%** is the sweet spot for most pairs on 5m. Go to 0.75% for tighter entries on BTC/ETH. Go to 1.5% for lower-liquidity pairs.
-- **Watch `🧬 GA samples`** — when you add a new pair for the first time, the GA is in warmup mode using fallback thresholds (0.35 by default). With Warmup Sampling enabled (recommended), entries are blocked entirely until enough samples are collected. Give it time — the first calibrated trade will be much better than a fallback trade. Restarting the bot does not reset progress — samples persist across restarts.
-- **Exit: Ignore Side enabled** is recommended for partial sell mode. The OF exit doesn't need a fully bearish orderbook — it just needs the market to not be extreme-bullish. Much more responsive for taking partials on rallies.
-- **Dump Protection stays on** unless you have a specific reason to disable it. It only activates when the orderbook confirms a real dump, so it won't interfere with normal trading. If you find it too aggressive on a specific pair, raise the Dump Protection Floor from 0.2% to 0.4–0.5% instead of disabling it entirely.
-- **Trap guard on by default** — it will occasionally block entries that would have been fine. That's the trade-off. On very liquid pairs like BTC the false positive rate is low.
-- **Re-Buy Above: Only After Partial Sell enabled** in both presets — this prevents the bot from raising its average cost before it has demonstrated the position can produce a partial profit. Highly recommended.
-- **Institution Hours** — if you trade BTC or ETH, try the `orderflow_institutional` preset with scout mode. You'll see fewer trades but higher quality entries anchored to sessions when real volume is on the book. For altcoins with lower liquidity, scout mode with a high threshold multiplier (1.5–1.8) gives you a middle ground. Switch to block mode if you want zero off-hours exposure.
-- **Compound Profits** — great for long-term compounding on stable pairs like BTC. Start with a conservative Trade Size and let the offset grow over time. Remember that the offset persists across restarts, so if you change your Trade Size significantly, consider resetting the offset to 0 in your config overrides.
-- **Same Quote Ratio for Sells** — enable this when using FGI Mimix Scaling. It ensures your partial exits match the sizing logic used on entries, keeping capital allocation consistent even when sentiment-based multipliers shift between entry and exit.
----
-## 🛍️ Get the Strategy
-> 🛒 [Purchase the strategy](https://www.gunbot.com/devcommunity/wickmagic)  
-> 🛠 *To run this strategy, you need a valid Gunbot Defi license.*  
-> Upgrade to Defi from Standard License – $190 → 🛒 [Purchase here](https://checkout.gunbot.com/crazymop/promoStandardToDefi)  
-> Upgrade to Defi from Pro License – $100 → 🛒 [Purchase here](https://checkout.gunbot.com/crazymop/promoProToDefi)  
-> 🔑 Grab Gunbot Defi at [gunbot.com](https://checkout.gunbot.com/crazymop/ultimate)
