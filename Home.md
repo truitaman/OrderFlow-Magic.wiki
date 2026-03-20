@@ -223,8 +223,7 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | Re-Buy Down: Auto Spread Timeframe | Which timeframe ATR to use for automatic downward spacing: `period`, `long`, or `daily` | period |
 | Re-Buy Above Last Buy (%) | Allow rebuy when price is this % above last buy (0 = disabled). Ignored when Auto Spread Up is enabled. | 0.5 |
 | Re-Buy Up: Auto Spread | Compute upward spread automatically from ATR instead of the fixed % | false |
-| Re-Buy Up: Auto Spread Timeframe | Which timeframe ATR to use for automatic upward spacing: `period`, `long`, or `daily` | period |
-| Auto Spread: ATR Multiplier | Multiplier applied to the ATR-derived spread. Values > 1 widen spacing, < 1 tighten it. Applies to both directions. | 1.0 |
+| Re-Buy Up: Auto Spread Timeframe | Which timeframe ATR to use for automatic upward spacing: `period`, `long`, or `daily` | period ||
 | Re-Buy Above: Only After Partial Sell | Block upward rebuys until the position has taken at least one partial profit | true |
 | Re-Buy: Ignore Side | Allow rebuy without requiring bullish OB signal (price level only) | false |
 | Max Re-Buys per S/R Level | Max re-buys allowed at the same S/R support level. When exhausted, blocked until price reaches the next lower support. 0 = unlimited. Requires S/R Confluence enabled. | 0 |
