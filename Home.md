@@ -65,15 +65,28 @@ When S/R Confluence is enabled, Wick Magic only allows entries when the price is
 **Practical example:**
 > ETH is at 2242. There is a 4h support zone at 2233 and a daily support at 2230, creating a confluence zone at ~2231. Price is 0.5% above the zone. With S/R Proximity at 1%, the bot is ready to enter. The OF signal fires bullish → **entry executed at a real support level, not random**.
 This is what separates a meaningful entry from a noise trade.
+### S/R Zone Exhaustion
+Even with the S/R gate ensuring entries happen at real support levels, there's a risk: when price **oscillates around the same support zone**, the orderflow signal can fire multiple re-buys at essentially the same price. You end up stacking buys without any real downward progression — just noise around the same level.
+**Max Re-Buys per S/R Level** solves this by capping how many re-buys are allowed at the **same S/R confluence level**. Once exhausted, new re-buys are blocked until price reaches the **next lower support zone**. This is pure orderflow logic — the bot uses the existing S/R confluence system to determine whether price has genuinely moved to a different level, not just a fixed percentage drop.
+**How it determines "same level":**
+Every time a re-buy fills, the bot records which S/R zone the price was in (the level's `mid`, `bottom`, and `top`). On the next re-buy attempt, it checks whether the previous recorded level falls inside the current level's band. If it does → same level, increment the counter. If it doesn't → price has moved to a genuinely different support, reset and allow.
+**Practical example:**
+> `OF_MAX_REBUY_TRADES` is set to 3. ETH is near the $2,200 support zone.
+>
+> ✅ Re-buy #1 at $2,205 — near the $2,200 support → allowed (1/3)
+> ✅ Re-buy #2 at $2,198 — still inside the same zone → allowed (2/3)
+> ✅ Re-buy #3 at $2,202 — still the same zone → allowed (3/3)
+> ⛔ Re-buy #4 at $2,199 — same zone, **blocked** (zone exhausted)
+>
+> Price drops further to the next support at $2,150. The bot detects a different S/R level → **zone resets, buying resumes** from 0/3.
+**Partial sells reset the zone counter.** When a partial sell executes, the counter goes back to 0 and the level reference is cleared. This makes sense: you've realized some profit, reduced your position, and the market dynamics may have changed — the bot should be free to re-evaluate from scratch.
+**Full sells auto-clean everything** — the zone tracking variables are not preserved across bag cycles.
+You'll see the current state in the sidebar: `🏗️ S/R zone 2/3` (green) or `🏗️ S/R zone 3/3` (red = exhausted). Set to 0 to disable (unlimited re-buys per level). Requires S/R Confluence enabled.
 ---
 ## 🔹 4. Bull & Bear Trap Detection
-
 Markets sometimes fake a move to shake out traders before reversing. A **bull trap** is a sharp push upward that quickly reverses. A **bear trap** is a sudden drop that quickly bounces back.
-
 Wick Magic cross-checks the order book shape against the actual trade tape to detect when a price move looks suspicious — when what the book shows and what's actually trading don't match. If a bull trap is detected, the entry is blocked. If a bear trap is detected, the rebuy is blocked.
-
 You'll see `🪤 Trap guard: CLEAR` or `🐻 Bear trap` live in the sidebar. This protection is on by default.
-
 ---
 ## 🔹 5. Institutional Absorption
 When large players (institutions, market makers) are defending a price level, they absorb incoming sell pressure without allowing the price to drop. This shows up as:
@@ -144,11 +157,8 @@ Two settings control this feature:
 Both are available in the GUI under the OrderFlow section. Lower floor = more aggressive selling during dumps, higher floor = more conservative.
 ---
 ## 🔹 9. Same Quote Ratio for Sells
-
 When enabled, partial sells keep the same quote ratio used on entries instead of recalculating size only from the current bag value. This helps align partial exits with your per-trade risk profile and FGI Mimix scaling, so capital usage stays consistent across the whole position lifecycle.
-
 Without this setting, partial sell sizes are computed from the current bag — which can drift from the original entry sizing when FGI scaling or other dynamic factors change between entry and exit.
-
 ---
 ## 🔹 10. OrderFlow Presets
 Two pre-tuned profiles for the OrderFlow branch:
@@ -208,12 +218,16 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | Setting | Description | Default |
 |---------|-------------|--------:|
 | Allow Orderflow Re-Buy | Allow additional buys when holding a bag, if signal is bullish | true |
-| Re-Buy Below Last Buy (%) | Min % below last buy price before a rebuy is allowed | 0.5 |
-| Re-Buy Down: Auto Spread | Compute downward spread automatically instead of the fixed % | false |
-| Re-Buy Above Last Buy (%) | Allow rebuy when price is this % above last buy (0 = disabled) | 0.5 |
-| Re-Buy Up: Auto Spread | Compute upward spread automatically instead of the fixed % | false |
+| Re-Buy Below Last Buy (%) | Min % below last buy price before a rebuy is allowed. Ignored when Auto Spread Down is enabled. | 0.5 |
+| Re-Buy Down: Auto Spread | Compute downward spread automatically from ATR instead of the fixed % | false |
+| Re-Buy Down: Auto Spread Timeframe | Which timeframe ATR to use for automatic downward spacing: `period`, `long`, or `daily` | period |
+| Re-Buy Above Last Buy (%) | Allow rebuy when price is this % above last buy (0 = disabled). Ignored when Auto Spread Up is enabled. | 0.5 |
+| Re-Buy Up: Auto Spread | Compute upward spread automatically from ATR instead of the fixed % | false |
+| Re-Buy Up: Auto Spread Timeframe | Which timeframe ATR to use for automatic upward spacing: `period`, `long`, or `daily` | period |
+| Auto Spread: ATR Multiplier | Multiplier applied to the ATR-derived spread. Values > 1 widen spacing, < 1 tighten it. Applies to both directions. | 1.0 |
 | Re-Buy Above: Only After Partial Sell | Block upward rebuys until the position has taken at least one partial profit | true |
 | Re-Buy: Ignore Side | Allow rebuy without requiring bullish OB signal (price level only) | false |
+| Max Re-Buys per S/R Level | Max re-buys allowed at the same S/R support level. When exhausted, blocked until price reaches the next lower support. 0 = unlimited. Requires S/R Confluence enabled. | 0 |
 ### 🏗️ Support & Resistance
 | Setting | Description | Default |
 |---------|-------------|--------:|
@@ -255,8 +269,9 @@ When you enable Orderflow Mode, the sidebar replaces classic TA metrics with liv
 | 🔬 PTH trades | Number of real trades captured and their age |
 | 🔄 Rebuy enabled | Whether rebuys are active |
 | 🔒 Above guard | WAITING PARTIAL / PARTIAL OK / OFF |
-| 📐 Rebuy spread | `🤖 AUTO x.xxx%` or `📐 MANUAL ↓x% ↑x%` |
+| 📐 Rebuy spread | `🤖 ↓x.xxx% (daily) ↑x.xxx% (long) ×1.0` when auto spread is on (showing per-direction TF and ATR%), or `📐 MANUAL ↓x% ↑x%` when using fixed percentages |
 | 🏗️ S/R gate | ON with proximity % / OFF |
+| 🏗️ S/R zone | Current re-buy count vs max at the active S/R level (e.g. `2/3`). Green = available, red = exhausted. Shows OFF when disabled. |
 | 🐋 Absorption | Whether institutional absorption detection is active |
 | 💰 Compound | Cumulative PnL offset → effective Trade Size (only when Compound Profits is ON) |
 | 🏦 Inst. Hours | FULL POWER / SCOUT / BLOCKED with current UTC hour (only when Institution Hours is ON) |
@@ -282,15 +297,15 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 🪤 Trap guard   CLEAR
 🔬 PTH trades   1000 (3s ago)
 🏗️ S/R gate     ON (±1.0%)
-
 ---
 ## 🔹 14. OrderFlow vs Classic Branch
-
 | Feature | Classic (TA) | OrderFlow |
 |---------|:------------:|:---------:|
 | Entry signal | Heikin Ashi, RSI, WRI, breakouts | Live OB imbalance + PTH tape |
 | DCA | Configurable drop % ladder | Rebuy via OF signal near S/R |
 | Self-adapting | No (fixed thresholds) | Yes (GA recalibrates every 4h) |
+| Rebuy spacing | Fixed % drop between levels | ATR-derived per timeframe (period, long, daily) or fixed % |
+| S/R zone limits | None | Max re-buys per support level |
 | Partial sell | HA-candle or grouped legacy | OF exit gate (bearish signal) |
 | Dump protection | None | Lowers profit floor during confirmed dumps |
 | Trap protection | None | Bull/bear trap detection |
@@ -300,7 +315,6 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 | Auto-compounding | None | Compound Profits (cumulative PnL offset) |
 | Warmup protection | None | Warmup Sampling (blocks entries until GA calibrated) |
 | Best for | Trending markets, all pairs | Liquid pairs, BTC/ETH/SOL |
-
 You can also run **both at once**: set Orderflow Mode off with Partial Sell: Orderflow Gate on to use classic TA entries but OF-driven partial exits. This lets you test the exit engine independently before committing to full OrderFlow mode.
 ---
 ## 🔹 15. Tips & Best Practices
@@ -308,11 +322,13 @@ You can also run **both at once**: set Orderflow Mode off with Partial Sell: Ord
 - **Don't touch the GA params** until you understand why. The defaults (pop 60, gens 220, 200 min samples) are tuned to balance speed vs accuracy. Increasing gens improves calibration but takes longer.
 - **S/R Proximity at 1%** is the sweet spot for most pairs on 5m. Go to 0.75% for tighter entries on BTC/ETH. Go to 1.5% for lower-liquidity pairs.
 - **Watch `🧬 GA samples`** — when you add a new pair for the first time, the GA is in warmup mode using fallback thresholds (0.35 by default). With Warmup Sampling enabled (recommended), entries are blocked entirely until enough samples are collected. Give it time — the first calibrated trade will be much better than a fallback trade. Restarting the bot does not reset progress — samples persist across restarts.
-- **Exit: Ignore Side enabled** is recommended for partial sell mode. The OF exit doesn't need a fully bearish orderbook — it just needs the market to not be extreme-bullish. Much more responsive for taking partials on rallies.
+- **Exit: Ignore Side enabled** is recommended for partial sell mode. The OF exit doesn't need a fully bearish orderbook — it just needs the market to not be extremely bullish. Much more responsive to taking partials on rallies.
 - **Dump Protection stays on** unless you have a specific reason to disable it. It only activates when the orderbook confirms a real dump, so it won't interfere with normal trading. If you find it too aggressive on a specific pair, raise the Dump Protection Floor from 0.2% to 0.4–0.5% instead of disabling it entirely.
 - **Trap guard on by default** — it will occasionally block entries that would have been fine. That's the trade-off. On very liquid pairs like BTC the false positive rate is low.
 - **Re-Buy Above: Only After Partial Sell enabled** in both presets — this prevents the bot from raising its average cost before it has demonstrated the position can produce a partial profit. Highly recommended.
-- **Institution Hours** — if you trade BTC or ETH, try the `orderflow_institutional` preset with scout mode. You'll see fewer trades but higher quality entries anchored to sessions when real volume is on the book. For altcoins with lower liquidity, scout mode with a high threshold multiplier (1.5–1.8) gives you a middle ground. Switch to block mode if you want zero off-hours exposure.
+- **Auto Spread Timeframe** — on 5m candles, the period ATR is very tight and can produce rapid-fire re-buys close together. Switch to `long` (4h) or `daily` for wider, more structural spacing that respects the pair's real volatility range. Each direction (up/down) can use a different TF — for example, `daily` for downward re-buys (wider safety net) and `long` for upward momentum stacking (tighter to capture moves). The ATR Multiplier applies to both directions and lets you fine-tune from there.
+- **Max Re-Buys per S/R Level** — set to 2–3 for most pairs. This prevents the bot from stacking buys at the same support when price is just oscillating. It only kicks in when S/R Confluence is enabled. Partial sells reset the counter, so the bot isn't permanently locked out — just forced to wait for either a genuine move to the next support or a successful partial exit before buying again at the same level.
+- **Institution Hours** — if you trade BTC or ETH, try the `orderflow_institutional` preset with scout mode. You'll see fewer trades but higher quality entries anchored to sessions when real volume is on the book. For lower-liquidity altcoins, scout mode with a high threshold multiplier (1.5–1.8) offers a middle ground. Switch to block mode if you want zero exposure during off-hours.
 - **Compound Profits** — great for long-term compounding on stable pairs like BTC. Start with a conservative Trade Size and let the offset grow over time. Remember that the offset persists across restarts, so if you change your Trade Size significantly, consider resetting the offset to 0 in your config overrides.
 - **Same Quote Ratio for Sells** — enable this when using FGI Mimix Scaling. It ensures your partial exits match the sizing logic used on entries, keeping capital allocation consistent even when sentiment-based multipliers shift between entry and exit.
 ---
