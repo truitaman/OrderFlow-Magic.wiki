@@ -21,7 +21,7 @@ This is the same information professional traders on trading floors have used fo
 ### What Happens When PTH Is Not Available?
 Not all exchanges expose public trade history through Gunbot yet. For example, Bybit does not currently provide PTH data. **This is perfectly fine — OrderFlow Mode works with full accuracy without it.**
 The order book is the **primary signal source**. PTH is an optional second layer of confirmation that adds extra precision when available, but the system is designed to operate without it. Here's what happens on exchanges without PTH:
-- **Tape Confirmation** — automatically skipped. The entry proceeds based solely on the order book signal, without requiring PTH delta confirmation.
+- **Tape Confirmation** — automatically skipped. The entry proceeds based on the order book signal alone, without requiring PTH delta confirmation.
 - **Institutional Absorption** — automatically skipped. The bot cannot detect absorption patterns without trade history, so it neither confirms nor blocks on this basis.
 - **Trap Detection** — automatically skipped. Bull/bear trap detection requires comparing OB spikes against real trade flow, so without PTH it simply reports "no trap detected" and doesn't block.
 - **GA Calibration** — trains on **pure order book imbalance** instead of the combined OB+PTH blend. The GA still calibrates thresholds correctly — it just uses one data source instead of two.
@@ -246,7 +246,7 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | Auto Spread: ATR Multiplier | Multiplier applied to the ATR-derived spread. Values > 1 widen spacing, < 1 tighten it. Applies to both directions. | 1.0 |
 | Re-Buy Above: Only After Partial Sell | Block upward rebuys until the position has taken at least one partial profit | true |
 | Re-Buy: Ignore Side | Allow rebuy without requiring bullish OB signal (price level only) | false |
-| Max Re-Buys per S/R Level | Max re-buys allowed at the same S/R support level. When exhausted, it is blocked until the price reaches the next lower support. 0 = unlimited. Requires S/R Confluence enabled. | 0 |
+| Max Re-Buys per S/R Level | Max re-buys allowed at the same S/R support level. When exhausted, blocked until price reaches the next lower support. 0 = unlimited. Requires S/R Confluence enabled. | 0 |
 ### 🏗️ Support & Resistance
 | Setting | Description | Default |
 |---------|-------------|--------:|
@@ -265,10 +265,10 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 |---------|-------------|--------:|
 | Enable Institution Hours | Master switch for session gating. Sells and partial exits are never affected. | false |
 | Dead Zone Mode | What happens outside the active session. `scout` = entries harder to trigger. `block` = entries disabled. | scout |
-| Weekend Mode | Controls behavior on Saturday and Sunday. `scout` = treat the full weekend as a dead zone (no FULL POWER regardless of session window). `block` = no entries on weekends. `full` = ignore the weekend, follow the session window normally. | scout |
+| Weekend Mode | Controls behavior on Saturday and Sunday. `scout` = treat full weekend as dead zone (no FULL POWER regardless of session window). `block` = no entries on weekends. `full` = ignore weekend, follow session window normally. | scout |
 | Session Start (UTC hour) | UTC hour when full-power trading begins | 7 |
 | Session End (UTC hour) | UTC hour when full-power trading ends | 21 |
-| Scout: OF Threshold Multiplier | In scout mode, the buy threshold is multiplied by this value. 1.4 = 40% stricter. | 1.4 |
+| Scout: OF Threshold Multiplier | In scout mode, buy threshold is multiplied by this value. 1.4 = 40% stricter. | 1.4 |
 | Scout: PTH Delta Floor | In scout mode, minimum delta ratio for PTH tape confirmation is raised to this value | 0.62 |
 | Scout: Require Absorption | In scout mode, force absorption detection on even if disabled globally | true |
 | Scout: Require Volume | In scout mode, require current candle volume above average × multiplier | true |
@@ -309,7 +309,7 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 - 🟢 Entry executed at 2242
 **On the way up:**
 - 🌊 OF exit gate fired when `imbNorm: -0.52` crossed below `sellTh: -0.50`
-- 🐋 Absorption: tape was selling, but price was stable → institutional defense confirmed
+- 🐋 Absorption: tape was selling but price was stable → institutional defense confirmed
 - Partial sell executed. Break-even dropped.
 **What the sidebar showed at entry time:**
 🌊 Signal       BULLISH
@@ -340,20 +340,20 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 You can also run **both at once**: set Orderflow Mode off with Partial Sell: Orderflow Gate on to use classic TA entries but OF-driven partial exits. This lets you test the exit engine independently before committing to full OrderFlow mode.
 ---
 ## 🔹 15. Tips & Best Practices
-- **Start with `orderflow_scalp`** on BTC or ETH. These pairs have deep order books and high PTH trade counts (1000+ samples every minute), providing the GA with the best training data.
-- **Don't touch the GA params** until you understand why. The defaults (pop 60, gens 220, 180 min samples) are tuned to balance speed vs accuracy. Increasing the gens improves calibration but takes longer.
+- **Start with `orderflow_scalp`** on BTC or ETH. These pairs have deep order books and high PTH trade counts (1000+ samples every minute), giving the GA the best training data.
+- **Don't touch the GA params** until you understand why. The defaults (pop 60, gens 220, 180 min samples) are tuned to balance speed vs accuracy. Increasing gens improves calibration but takes longer.
 - **S/R Proximity at 1%** is the sweet spot for most pairs on 5m. Go to 0.75% for tighter entries on BTC/ETH. Go to 1.5% for lower-liquidity pairs.
 - **Watch `🧬 GA samples`** — when you add a new pair for the first time, the GA is in warmup mode using fallback thresholds (0.35 by default). With Warmup Sampling enabled (recommended), entries are blocked entirely until enough samples are collected. Give it time — the first calibrated trade will be much better than a fallback trade. Restarting the bot does not reset progress — samples persist across restarts.
-- **Exit: Ignore Side enabled** is recommended for partial sell mode. The OF exit doesn't need a fully bearish orderbook — it just needs the market to not be extremely bullish. Much more responsive to taking partials on rallies.
+- **Exit: Ignore Side enabled** is recommended for partial sell mode. The OF exit doesn't need a fully bearish orderbook — it just needs the market to not be extreme-bullish. Much more responsive for taking partials on rallies.
 - **Dump Protection stays on** unless you have a specific reason to disable it. It only activates when the orderbook confirms a real dump, so it won't interfere with normal trading. If you find it too aggressive on a specific pair, raise the Dump Protection Floor from 0.2% to 0.4–0.5% instead of disabling it entirely.
 - **Trap guard on by default** — it will occasionally block entries that would have been fine. That's the trade-off. On very liquid pairs like BTC the false positive rate is low.
 - **Re-Buy Above: Only After Partial Sell enabled** in both presets — this prevents the bot from raising its average cost before it has demonstrated the position can produce a partial profit. Highly recommended.
 - **Auto Spread Timeframe** — on 5m candles, the period ATR is very tight and can produce rapid-fire re-buys close together. Switch to `long` (4h) or `daily` for wider, more structural spacing that respects the pair's real volatility range. Each direction (up/down) can use a different TF — for example, `daily` for downward re-buys (wider safety net) and `long` for upward momentum stacking (tighter to capture moves). The ATR Multiplier applies to both directions and lets you fine-tune from there.
 - **Max Re-Buys per S/R Level** — set to 2–3 for most pairs. This prevents the bot from stacking buys at the same support when price is just oscillating. It only kicks in when S/R Confluence is enabled. Partial sells reset the counter, so the bot isn't permanently locked out — just forced to wait for either a genuine move to the next support or a successful partial exit before buying again at the same level.
-- **Institution Hours** — if you trade BTC or ETH, try the `orderflow_institutional` preset with scout mode. You'll see fewer trades but higher quality entries anchored to sessions when real volume is on the book. For lower-liquidity altcoins, scout mode with a high threshold multiplier (1.5–1.8) offers a middle ground. Switch to block mode if you want zero exposure during off-hours. **Weekend Mode** defaults to `full` in the institutional preset (weekends follow normal session rules), but you can set it to `scout` (entire weekend uses elevated thresholds) or `block` (no entries on weekends) if you prefer reduced weekend exposure.
+- **Institution Hours** — if you trade BTC or ETH, try the `orderflow_institutional` preset with scout mode. You'll see fewer trades but higher quality entries anchored to sessions when real volume is on the book. For altcoins with lower liquidity, scout mode with a high threshold multiplier (1.5–1.8) gives you a middle ground. Switch to block mode if you want zero off-hours exposure. **Weekend Mode** defaults to `full` in the institutional preset (weekends follow normal session rules), but you can set it to `scout` (entire weekend uses elevated thresholds) or `block` (no entries on weekends) if you prefer reduced weekend exposure.
 - **Compound Profits** — great for long-term compounding on stable pairs like BTC. Start with a conservative Trade Size and let the offset grow over time. Remember that the offset persists across restarts, so if you change your Trade Size significantly, consider resetting the offset to 0 in your config overrides.
 - **Same Quote Ratio for Sells** — enable this when using FGI Mimix Scaling. It ensures your partial exits match the sizing logic used on entries, keeping capital allocation consistent even when sentiment-based multipliers shift between entry and exit.
-- **No PTH on your exchange?** No problem. OrderFlow Mode works perfectly on exchanges that don't support public trade history (e.g. Bybit). The order book imbalance is the primary signal — PTH just adds extra confirmation when available. You'll see `🔬 PTH trades 0 (n/a)` in the sidebar, and everything else runs normally. The GA calibrates on OB data alone, and entries fire based on live order book pressure.
+- **No PTH on your exchange?** No problem. OrderFlow Mode works perfectly on exchanges that don't support public trade history (e.g. Bybit). The order book imbalance is the primary signal — PTH just adds extra confirmation when available. You'll see `🔬 PTH trades 0 (n/a)` in the sidebar, and everything else runs normally. The GA calibrates on OB data alone and entries fire based on live order book pressure.
 ---
 ## 🛍️ Get the Strategy
 > 🛒 [Purchase the strategy](https://www.gunbot.com/devcommunity/wickmagic)  
