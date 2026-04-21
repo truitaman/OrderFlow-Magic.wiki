@@ -133,7 +133,6 @@ The `🏦 Inst. Hours` tile shows the current state:
 - `🏦 FULL POWER (UTC 14h)` — you're inside the active session
 - `🔍 SCOUT (UTC 3h)` — dead zone, elevated thresholds
 - `🚫 BLOCKED (UTC 3h)` — dead zone, entries disabled
-
 The tile's tooltip also shows the active Weekend Mode (Scout / Block / Full). On weekends, a 🌴 indicator appears as a reminder.
 ---
 ## 🔹 7. Compound Profits
@@ -178,7 +177,40 @@ Both are available in the GUI under the OrderFlow section. Lower floor = more ag
 When enabled, partial sells keep the same quote ratio used on entries instead of recalculating size only from the current bag value. This helps align partial exits with your per-trade risk profile and FGI Mimix scaling, so capital usage stays consistent across the whole position lifecycle.
 Without this setting, partial sell sizes are computed from the current bag — which can drift from the original entry sizing when FGI scaling or other dynamic factors change between entry and exit.
 ---
-## 🔹 10. OrderFlow Presets
+## 🔹 10. Signal to Pair (Cross-Pair OrderFlow)
+Some exchanges restrict which base currencies you can trade with. For example, under MiCA regulations in the EU, exchanges may limit your stablecoin options — your capital might sit in USDC while USDT pairs have far deeper liquidity. The result: you're forced to trade on USDC-BTC, but the order book is thin, spoofing is easier, and the GA calibrates against noisy, low-volume data.
+**Signal to Pair** decouples where you **read signals** from where you **execute trades**. You configure a secondary pair (the signal pair) that the bot uses exclusively for orderflow analysis — order book imbalance, PTH tape, GA calibration — while all actual buy and sell orders execute on your trading pair.
+### How It Works
+When a Signal Pair is configured, the bot transparently redirects all orderflow data sources to the liquid pair:
+- **Order book imbalance** is calculated from the signal pair's book (e.g., USDT-BTC), where depth is real and spoofing is harder to sustain
+- **PTH tape** reads executed trades from the signal pair, giving the delta and absorption checks a reliable data stream
+- **GA calibration** trains its thresholds against the signal pair's order book history, producing thresholds tuned to the liquid market rather than the thin one
+- **Entries and exits** execute on your trading pair (e.g., USDC-BTC) at that pair's actual bid/ask prices
+The signal pair must be **actively cycling in Gunbot** — it needs to be added as a pair so the platform fetches its orderbook and trade data. It does not need to be trading — you can disable buy and sell on the signal pair so it only acts as a data source.
+### How to Configure It
+**Step 1 — Add the signal pair to Gunbot.**
+Go to **Top Menu → Trading Settings → Add Pair**. Add the liquid equivalent of your trading pair — for example, if you trade `USDC-BTC`, add `USDT-BTC` on the same exchange. This pair needs to be cycling so Gunbot fetches its order book and trade data.
+**Step 2 — Disable trading on the signal pair.**
+On the signal pair (`USDT-BTC`), set **Buy Enabled = false** and **Sell Enabled = false**. You don't want the bot to trade on this pair — it's only there as a data source.
+**Step 3 — Configure Signal Pair on your trading pair.**
+Open your trading pair (`USDC-BTC`), go to the **Orderflow Mode** tab, and type the signal pair name in the **Signal Pair (cross-pair OF)** field — for example, `USDT-BTC`. Make sure the format matches exactly how Gunbot displays the pair name.
+
+<img width="1280" height="796" alt="How to configure the signal Pair" src="https://github.com/user-attachments/assets/9db04b4a-7dab-419d-8bf4-11738f1cbcf0" />
+
+**Step 4 — Verify in the Overview Panel.**
+Once configured, the **Overview Panel** for your trading pair will show a `📡 Signal Pair` tile with the linked pair name (e.g., `USDT-BTC`) in green. The tooltip confirms that OB and PTH signals are being read from the signal pair instead of the trading pair. If the signal pair is not cycling or the name doesn't match, you'll see a warning in the logs.
+### Practical Example
+> You're in the EU and your exchange only lets you hold USDC due to MiCA rules. You want to trade BTC.
+>
+> The `USDC-BTC` order book has ~$200K total depth. The `USDT-BTC` book has ~$15M. A single $50K wall on USDC-BTC looks like a whale; on USDT-BTC it's noise. Your GA calibrating on the thin USDC book would produce thresholds based on low-volume noise.
+>
+> With Signal to Pair: the bot reads the deep USDT-BTC book for all orderflow analysis. It sees real institutional flow, real absorption patterns, real trade tape. When the signal is bullish, it executes the buy on USDC-BTC at that pair's actual price. You get institutional-grade signals with execution on the pair your capital actually lives on.
+**What you see in the sidebar:**
+- `📡 Signal Pair: USDT-BTC ✅` — signal pair linked and receiving data
+- The imbalance, thresholds, PTH trades, and absorption readings all come from the signal pair
+- The price, break-even, ROE, and all execution data come from your trading pair
+---
+## 🔹 11. OrderFlow Presets
 Two pre-tuned profiles for the OrderFlow branch:
 ### `orderflow_scalp`
 Fast entries. 5m candles. Designed for 24/7 operation on liquid pairs.
@@ -201,15 +233,17 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 - Re-Buy Above: Only After Partial Sell enabled
 - Warmup Sampling enabled (120 min samples — faster warmup for 15m candles, max 500 sample window)
 ---
-## 🔹 11. OrderFlow Settings Reference
+## 🔹 12. OrderFlow Settings Reference
 ### 🌊 Core OrderFlow
 | Setting | Description | Default |
 |---------|-------------|--------:|
 | Enable Orderflow Mode | Master switch. All entries and rebuys driven by live OB imbalance and tape. | false |
+| Signal Pair (cross-pair OF) | Read OB and PTH signals from a different, more liquid pair while executing trades on this one. The signal pair must be actively cycling in Gunbot. Leave empty to use the trading pair's own data. See [Signal to Pair](#-10-signal-to-pair-cross-pair-orderflow). | _(empty)_ |
 | PTH Tape Confirmation | Checks delta ratio, net delta and price drift from the last 90 seconds of real trades | true |
 | Institutional Absorption | Detect large players defending levels by absorbing sell pressure | false |
 | Trap Guard | Block entries on bull traps and rebuys on bear traps | true |
 | Exit: Ignore Side | Allow OF-driven partial sells without needing a bearish OB signal | false |
+| Exit: Ignore All OF Filters | Bypass **all** orderflow gates on exits — side, imbalance threshold, iceberg. Both full exits and partial sells fire based on profit math alone. When your configured MIN_PROFIT is reached, the sell executes regardless of order book conditions. Dump Protection will not lower the profit floor while this is active. | false |
 | Partial Sell: Orderflow Gate | Force OF-signal partial exits even on classic-entry pairs (Orderflow Mode off) | false |
 | Partial Sell: Dump Protection | During confirmed dumps, lower the profit floor so consecutive partial sells keep firing. Only activates when the orderbook confirms bearish pressure. | true |
 | Dump Protection Floor (%) | Minimum profit per partial sell chunk when dump protection is active. Covers typical fees with safety margin. Lower = more aggressive, higher = more conservative. | 0.2 |
@@ -274,7 +308,7 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | Scout: Require Volume | In scout mode, require current candle volume above average × multiplier | true |
 | Scout: Volume Multiplier | Volume must be at least this × average to allow entries in dead zone | 1.3 |
 ---
-## 🔹 12. The OrderFlow Sidebar
+## 🔹 13. The OrderFlow Sidebar
 When you enable Orderflow Mode, the sidebar replaces classic TA metrics with live OrderFlow diagnostics:
 | Label | What it shows |
 |-------|---------------|
@@ -287,6 +321,7 @@ When you enable Orderflow Mode, the sidebar replaces classic TA metrics with liv
 | 🧊 Iceberg ask | Detected iceberg orders near best ask |
 | 🪤 Trap guard | CLEAR / 🐂 Bull trap / 🐻 Bear trap |
 | 🔬 PTH trades | Number of real trades captured and their age |
+| 📡 Signal Pair | When configured: shows the linked signal pair name in green (e.g., `USDT-BTC ✅`). Tooltip confirms that OB and PTH signals are read from this pair instead of the trading pair. Only visible when Signal Pair is set. |
 | 🔄 Rebuy enabled | Whether rebuys are active |
 | 🔒 Above guard | WAITING PARTIAL / PARTIAL OK / OFF |
 | 📐 Rebuy spread | `🤖 ↓x.xxx% (daily) ↑x.xxx% (long) ×1.0` when auto spread is on (showing per-direction TF and ATR%), or `📐 MANUAL ↓x% ↑x%` when using fixed percentages |
@@ -298,7 +333,7 @@ When you enable Orderflow Mode, the sidebar replaces classic TA metrics with liv
 | 💰 Compound | Cumulative PnL offset → effective Trade Size (only when Compound Profits is ON) |
 | 🏦 Inst. Hours | FULL POWER / SCOUT / BLOCKED with current UTC hour. Tooltip shows Weekend Mode (Scout / Block / Full) and 🌴 indicator on weekends. Only visible when Institution Hours is ON. |
 ---
-## 🔹 13. Real Trade Example – USDT-ETH OrderFlow Mode
+## 🔹 14. Real Trade Example – USDT-ETH OrderFlow Mode
 The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH` at Binance, 5m candles.
 ![orderflow-USDT-ETH](https://github.com/user-attachments/assets/41ae9a87-d779-4e15-9c03-709fbab17ccc)
 ### What happened:
@@ -320,7 +355,7 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 🔬 PTH trades   1000 (3s ago)
 🏗️ S/R gate     ON (±1.0%)
 ---
-## 🔹 14. OrderFlow vs Classic Branch
+## 🔹 15. OrderFlow vs Classic Branch
 | Feature | Classic (TA) | OrderFlow |
 |---------|:------------:|:---------:|
 | Entry signal | Heikin Ashi, RSI, WRI, breakouts | Live OB imbalance + PTH tape (optional) |
@@ -333,13 +368,14 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 | Trap protection | None | Bull/bear trap detection |
 | Institutional detection | None | Absorption pattern recognition |
 | S/R gating | None | Multi-timeframe confluence scoring |
-| Session gating | None | Institution Hours (scout or block) |
-| Auto-compounding | None | Compound Profits (cumulative PnL offset) |
+| Session gating | None | Institution Hours (scout or block + weekend mode) |
+| Cross-pair signals | None | Signal to Pair (read OB/PTH from liquid pair) |
+| Auto-compounding | Compound Profits (WM_COMPOUND) | Compound Profits (OF_COMPOUND) |
 | Warmup protection | None | Warmup Sampling (blocks entries until GA calibrated) |
 | Best for | Trending markets, all pairs | Liquid pairs, BTC/ETH/SOL |
 You can also run **both at once**: set Orderflow Mode off with Partial Sell: Orderflow Gate on to use classic TA entries but OF-driven partial exits. This lets you test the exit engine independently before committing to full OrderFlow mode.
 ---
-## 🔹 15. Tips & Best Practices
+## 🔹 16. Tips & Best Practices
 - **Start with `orderflow_scalp`** on BTC or ETH. These pairs have deep order books and high PTH trade counts (1000+ samples every minute), giving the GA the best training data.
 - **Don't touch the GA params** until you understand why. The defaults (pop 60, gens 220, 180 min samples) are tuned to balance speed vs accuracy. Increasing gens improves calibration but takes longer.
 - **S/R Proximity at 1%** is the sweet spot for most pairs on 5m. Go to 0.75% for tighter entries on BTC/ETH. Go to 1.5% for lower-liquidity pairs.
@@ -353,6 +389,7 @@ You can also run **both at once**: set Orderflow Mode off with Partial Sell: Ord
 - **Institution Hours** — if you trade BTC or ETH, try the `orderflow_institutional` preset with scout mode. You'll see fewer trades but higher quality entries anchored to sessions when real volume is on the book. For altcoins with lower liquidity, scout mode with a high threshold multiplier (1.5–1.8) gives you a middle ground. Switch to block mode if you want zero off-hours exposure. **Weekend Mode** defaults to `full` in the institutional preset (weekends follow normal session rules), but you can set it to `scout` (entire weekend uses elevated thresholds) or `block` (no entries on weekends) if you prefer reduced weekend exposure.
 - **Compound Profits** — great for long-term compounding on stable pairs like BTC. Start with a conservative Trade Size and let the offset grow over time. Remember that the offset persists across restarts, so if you change your Trade Size significantly, consider resetting the offset to 0 in your config overrides.
 - **Same Quote Ratio for Sells** — enable this when using FGI Mimix Scaling. It ensures your partial exits match the sizing logic used on entries, keeping capital allocation consistent even when sentiment-based multipliers shift between entry and exit.
+- **Signal to Pair** — if your exchange forces you onto an illiquid base (e.g., USDC-BTC due to MiCA), always set a Signal Pair pointing to the equivalent liquid pair (e.g., USDT-BTC). The difference in order book depth is often 50–100×, which directly impacts the quality of every signal the bot reads. Make sure the signal pair is cycling in Gunbot (added as a pair, buy/sell disabled).
 - **No PTH on your exchange?** No problem. OrderFlow Mode works perfectly on exchanges that don't support public trade history (e.g. Bybit). The order book imbalance is the primary signal — PTH just adds extra confirmation when available. You'll see `🔬 PTH trades 0 (n/a)` in the sidebar, and everything else runs normally. The GA calibrates on OB data alone and entries fire based on live order book pressure.
 ---
 ## 🛍️ Get the Strategy
