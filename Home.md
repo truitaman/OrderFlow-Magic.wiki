@@ -36,7 +36,7 @@ A genetic algorithm mimics evolution. Instead of hard-coding "buy when imbalance
 2. Tests each candidate against the last 200–2000 real candle samples for this specific pair
 3. **Scores each candidate** — did it correctly predict the next candle direction?
 4. **Selects the best performers**, breeds them (crossover + mutation), and runs again
-5. After 220 generations, the best-performing threshold pair becomes the live trading threshold
+5. After many generations, the best-performing threshold pair becomes the live trading threshold
 This means on USDT-ETH the GA might settle on `buyTh: 0.52` while on USDT-BTC it settles on `buyTh: 0.38` — because the two markets behave differently. No manual tuning needed.
 ### Continuous Adaptation
 The GA recalibrates every 4 hours by default. If market volatility changes significantly (ATR regime change), it recalibrates immediately. Your thresholds are always tracking current market conditions.
@@ -149,7 +149,21 @@ The offset rounds to 2 decimals for stablecoin pairs (USDT, USDC, etc.) and 8 de
 **What you see in the sidebar:**
 The `💰 Compound` tile shows: `+3.20 → 53.20` (offset → effective Trade Size), colored green when positive and red when negative.
 ---
-## 🔹 8. Dump Protection
+## 🔹 8. ATR Strength Classifier & ROC Acceleration Filter
+Two optional entry filters that read momentum and volatility intensity to keep the bot out of weak setups — independent of the GA threshold itself. Both are off by default and stack with everything else (Vol Gate, Institution Hours scout multiplier, etc.).
+### 📊 ATR Strength Classifier
+**Why it matters:** a single calibrated buy threshold doesn't fit every volatility regime equally well. A market that's gone completely quiet and a market that's gone completely unhinged both tend to produce noisier, less reliable orderflow signals than one trading at its normal pace.
+**What it does:** continuously compares the current ATR against its own recent rolling average and classifies the market into one of five intensity tiers, from very quiet to extremely volatile. Quiet and extreme tiers raise the bar for new entries — the imbalance needs to clear a stricter threshold. Normal and healthy-trend conditions are left at the GA's calibrated level, untouched. The adjustment only ever applies to fresh buy entries — it never affects sells, partial exits, or rebuys.
+**How to activate:** enable **ATR Strength Classifier** and set **ATR SMA Period** (default 50 candles — how far back the rolling volatility baseline looks; lower = more reactive, higher = more stable). The classifier needs a short warmup period after enabling before it starts applying adjustments; until then it reports `warming` and has no effect.
+### 📉 ROC Acceleration Filter
+**Why it matters:** an orderflow imbalance can be technically bullish enough to trigger a buy while the underlying price momentum behind it is already running out of steam — the bot would be chasing a move that's about to stall.
+**What it does:** tracks short-term price momentum across the last few candles and blocks fresh entries when that momentum is consistently fading, even if the orderflow signal would otherwise qualify. Tiny, noise-level wiggles are ignored, so flat chop doesn't get mistaken for a genuine fade. It only ever applies to fresh entries with no open bag — rebuys are never blocked by this filter.
+**How to activate:** enable **ROC Momentum Filter** and tune **ROC Candle Span**, **ROC Lookback Bars**, and **ROC Min Magnitude %** to taste. The defaults work well out of the box on most pairs; tighten the lookback or raise the magnitude floor on choppier pairs if you find it too trigger-happy or too lenient.
+**What you see in the sidebar:**
+- `📊 ATR Strength` — current intensity level and live entry-threshold multiplier. Only visible when the classifier is enabled.
+- `📉 ROC Filter` — confirms the filter is active along with your configured span/bars/magnitude. Only visible when the filter is enabled.
+---
+## 🔹 9. Dump Protection
 During a sharp price drop, the bot's first partial sell fires normally — a chunk of the bag is sold at a profit relative to the lowest buy lots. But after that first partial, the remaining lots in the bag often have higher buy prices. The normal **Minimum Profit (%)** requirement may be too high for these lots to qualify, which means the bot stops selling chunks and just sits there while the price keeps falling.
 Dump Protection solves this by **temporarily lowering the profit floor** when the orderflow confirms bearish pressure (a dump).
 ### How It Works
@@ -173,11 +187,11 @@ Two settings control this feature:
 - **Dump Protection Floor (%)** — the temporary profit floor during confirmed dumps (default 0.2%, range 0.05–1%)
 Both are available in the GUI under the OrderFlow section. Lower floor = more aggressive selling during dumps, higher floor = more conservative.
 ---
-## 🔹 9. Same Quote Ratio for Sells
+## 🔹 10. Same Quote Ratio for Sells
 When enabled, partial sells keep the same quote ratio used on entries instead of recalculating size only from the current bag value. This helps align partial exits with your per-trade risk profile and FGI Mimix scaling, so capital usage stays consistent across the whole position lifecycle.
 Without this setting, partial sell sizes are computed from the current bag — which can drift from the original entry sizing when FGI scaling or other dynamic factors change between entry and exit.
 ---
-## 🔹 10. Signal to Pair (Cross-Pair OrderFlow)
+## 🔹 11. Signal to Pair (Cross-Pair OrderFlow)
 Some exchanges restrict which base currencies you can trade with. For example, under MiCA regulations in the EU, exchanges may limit your stablecoin options — your capital might sit in USDC while USDT pairs have far deeper liquidity. The result: you're forced to trade on USDC-BTC, but the order book is thin, spoofing is easier, and the GA calibrates against noisy, low-volume data.
 **Signal to Pair** decouples where you **read signals** from where you **execute trades**. You configure a secondary pair (the signal pair) that the bot uses exclusively for orderflow analysis — order book imbalance, PTH tape, GA calibration — while all actual buy and sell orders execute on your trading pair.
 ### How It Works
@@ -210,7 +224,7 @@ Once configured, the **Overview Panel** for your trading pair will show a `📡 
 - The imbalance, thresholds, PTH trades, and absorption readings all come from the signal pair
 - The price, break-even, ROE, and all execution data come from your trading pair
 ---
-## 🔹 11. OrderFlow Presets
+## 🔹 12. OrderFlow Presets
 Two pre-tuned profiles for the OrderFlow branch:
 ### `orderflow_scalp`
 Fast entries. 5m candles. Designed for 24/7 operation on liquid pairs.
@@ -233,12 +247,12 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 - Re-Buy Above: Only After Partial Sell enabled
 - Warmup Sampling enabled (120 min samples — faster warmup for 15m candles, max 500 sample window)
 ---
-## 🔹 12. OrderFlow Settings Reference
+## 🔹 13. OrderFlow Settings Reference
 ### 🌊 Core OrderFlow
 | Setting | Description | Default |
 |---------|-------------|--------:|
 | Enable Orderflow Mode | Master switch. All entries and rebuys driven by live OB imbalance and tape. | false |
-| Signal Pair (cross-pair OF) | Read OB and PTH signals from a different, more liquid pair while executing trades on this one. The signal pair must be actively cycling in Gunbot. Leave empty to use the trading pair's own data. See [Signal to Pair](#-10-signal-to-pair-cross-pair-orderflow). | _(empty)_ |
+| Signal Pair (cross-pair OF) | Read OB and PTH signals from a different, more liquid pair while executing trades on this one. The signal pair must be actively cycling in Gunbot. Leave empty to use the trading pair's own data. See [Signal to Pair](#-11-signal-to-pair-cross-pair-orderflow). | _(empty)_ |
 | PTH Tape Confirmation | Checks delta ratio, net delta and price drift from the last 90 seconds of real trades | true |
 | Institutional Absorption | Detect large players defending levels by absorbing sell pressure | false |
 | Trap Guard | Block entries on bull traps and rebuys on bear traps | true |
@@ -248,6 +262,15 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | Partial Sell: Dump Protection | During confirmed dumps, lower the profit floor so consecutive partial sells keep firing. Only activates when the orderbook confirms bearish pressure. | true |
 | Dump Protection Floor (%) | Minimum profit per partial sell chunk when dump protection is active. Covers typical fees with safety margin. Lower = more aggressive, higher = more conservative. | 0.2 |
 | Same Quote Ratio for Sells | Partial sells keep the same quote ratio used on entries instead of recalculating from bag value | false |
+### 📊 ATR Strength & ROC Filters
+| Setting | Description | Default |
+|---------|-------------|--------:|
+| ATR Strength Classifier | Master switch. Classifies current volatility intensity (vs its own recent history) into tiers and adjusts the entry threshold accordingly — quieter or more extreme conditions raise the bar. See [ATR Strength Classifier & ROC Acceleration Filter](#-8-atr-strength-classifier--roc-acceleration-filter). | false |
+| ATR SMA Period | Number of candle ATR samples used to build the rolling average baseline. Higher = more stable, slower-adapting. Minimum 10. | 50 |
+| ROC Momentum Filter | Master switch. Blocks fresh entries when recent price momentum is fading bar over bar, even if the orderflow signal would otherwise qualify. Only affects entries with no open bag. | false |
+| ROC Candle Span | Number of candles between each ROC measurement. 1 = compare each close to the immediately previous close. | 1 |
+| ROC Lookback Bars | How many consecutive ROC readings must all be decreasing to trigger the block. Range 2–6. | 3 |
+| ROC Min Magnitude % | Minimum peak ROC magnitude required to activate the deceleration check. Filters out micro-movements. | 0.2 |
 ### 💰 Compound & Warmup
 | Setting | Description | Default |
 |---------|-------------|--------:|
@@ -308,7 +331,7 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | Scout: Require Volume | In scout mode, require current candle volume above average × multiplier | true |
 | Scout: Volume Multiplier | Volume must be at least this × average to allow entries in dead zone | 1.3 |
 ---
-## 🔹 13. The OrderFlow Sidebar
+## 🔹 14. The OrderFlow Sidebar
 When you enable Orderflow Mode, the sidebar replaces classic TA metrics with live OrderFlow diagnostics:
 | Label | What it shows |
 |-------|---------------|
@@ -332,8 +355,10 @@ When you enable Orderflow Mode, the sidebar replaces classic TA metrics with liv
 | 🐋 Absorption | Whether institutional absorption detection is active |
 | 💰 Compound | Cumulative PnL offset → effective Trade Size (only when Compound Profits is ON) |
 | 🏦 Inst. Hours | FULL POWER / SCOUT / BLOCKED with current UTC hour. Tooltip shows Weekend Mode (Scout / Block / Full) and 🌴 indicator on weekends. Only visible when Institution Hours is ON. |
+| 📊 ATR Strength | Current volatility intensity level and live entry-threshold multiplier, e.g. `💀 DEAD ×1.x`. Shows `warming` briefly after enabling, until the baseline is established. Only visible when ATR Strength Classifier is ON. |
+| 📉 ROC Filter | `✅ Active \| p1 b3 ≥0.2%` showing configured candle span, lookback bars, and magnitude floor. Only visible when ROC Momentum Filter is ON. |
 ---
-## 🔹 14. Real Trade Example – USDT-ETH OrderFlow Mode
+## 🔹 15. Real Trade Example – USDT-ETH OrderFlow Mode
 The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH` at Binance, 5m candles.
 ![orderflow-USDT-ETH](https://github.com/user-attachments/assets/41ae9a87-d779-4e15-9c03-709fbab17ccc)
 ### What happened:
@@ -355,7 +380,7 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 🔬 PTH trades   1000 (3s ago)
 🏗️ S/R gate     ON (±1.0%)
 ---
-## 🔹 15. OrderFlow vs Classic Branch
+## 🔹 16. OrderFlow vs Classic Branch
 | Feature | Classic (TA) | OrderFlow |
 |---------|:------------:|:---------:|
 | Entry signal | Heikin Ashi, RSI, WRI, breakouts | Live OB imbalance + PTH tape (optional) |
@@ -372,15 +397,18 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 | Cross-pair signals | None | Signal to Pair (read OB/PTH from liquid pair) |
 | Auto-compounding | Compound Profits (WM_COMPOUND) | Compound Profits (OF_COMPOUND) |
 | Warmup protection | None | Warmup Sampling (blocks entries until GA calibrated) |
+| Volatility-aware entries | None | ATR Strength Classifier (5-level intensity multiplier) |
+| Momentum-fade protection | None | ROC Acceleration Filter (blocks decelerating entries) |
 | Best for | Trending markets, all pairs | Liquid pairs, BTC/ETH/SOL |
 You can also run **both at once**: set Orderflow Mode off with Partial Sell: Orderflow Gate on to use classic TA entries but OF-driven partial exits. This lets you test the exit engine independently before committing to full OrderFlow mode.
 ---
-## 🔹 16. Tips & Best Practices
+## 🔹 17. Tips & Best Practices
 - **Start with `orderflow_scalp`** on BTC or ETH. These pairs have deep order books and high PTH trade counts (1000+ samples every minute), giving the GA the best training data.
-- **Don't touch the GA params** until you understand why. The defaults (pop 60, gens 220, 180 min samples) are tuned to balance speed vs accuracy. Increasing gens improves calibration but takes longer.
+- **Don't touch the GA params** until you understand why. The defaults are tuned to balance speed vs accuracy. Increasing gens improves calibration but takes longer.
 - **S/R Proximity at 1%** is the sweet spot for most pairs on 5m. Go to 0.75% for tighter entries on BTC/ETH. Go to 1.5% for lower-liquidity pairs.
 - **Watch `🧬 GA samples`** — when you add a new pair for the first time, the GA is in warmup mode using fallback thresholds (0.35 by default). With Warmup Sampling enabled (recommended), entries are blocked entirely until enough samples are collected. Give it time — the first calibrated trade will be much better than a fallback trade. Restarting the bot does not reset progress — samples persist across restarts.
 - **Exit: Ignore Side enabled** is recommended for partial sell mode. The OF exit doesn't need a fully bearish orderbook — it just needs the market to not be extreme-bullish. Much more responsive for taking partials on rallies.
+- **ATR Strength Classifier and ROC Acceleration Filter are off by default** — turn them on if you find the GA's calibrated threshold alone lets through too many low-conviction entries. ATR Strength is best on pairs that swing between dead-quiet chop and sudden spikes (most altcoins). ROC Acceleration is best on fast-moving pairs where a "bullish enough" imbalance can still be riding a fading candle. Both stack on top of the GA threshold without needing to retune it.
 - **Dump Protection stays on** unless you have a specific reason to disable it. It only activates when the orderbook confirms a real dump, so it won't interfere with normal trading. If you find it too aggressive on a specific pair, raise the Dump Protection Floor from 0.2% to 0.4–0.5% instead of disabling it entirely.
 - **Trap guard on by default** — it will occasionally block entries that would have been fine. That's the trade-off. On very liquid pairs like BTC the false positive rate is low.
 - **Re-Buy Above: Only After Partial Sell enabled** in both presets — this prevents the bot from raising its average cost before it has demonstrated the position can produce a partial profit. Highly recommended.
