@@ -93,9 +93,8 @@ Every time a re-buy fills, the bot records which S/R zone the price was in (the 
 You'll see the current state in the sidebar: `🏗️ S/R zone 2/3` (green) or `🏗️ S/R zone 3/3` (red = exhausted). Set to 0 to disable (unlimited re-buys per level). Requires S/R Confluence enabled.
 ---
 ## 🔹 4. Bull & Bear Trap Detection
-Markets sometimes fake a move to shake out traders before reversing. A **bull trap** is a sharp push upward that quickly reverses. A **bear trap** is a sudden drop that quickly bounces back.
-Wick Magic cross-checks the order book shape against the actual trade tape to detect when a price move looks suspicious — when what the book shows and what's actually trading don't match. If a bull trap is detected, the entry is blocked. If a bear trap is detected, the rebuy is blocked.
-You'll see `🪤 Trap guard: CLEAR` or `🐻 Bear trap` live in the sidebar. This protection is on by default.
+Markets sometimes fake a move to shake out traders before reversing. A bull trap is a sharp push upward that quickly reverses. A bear trap is a sudden drop that quickly bounces back. Wick Magic cross-checks the order book shape against the actual trade tape to detect when a price move looks suspicious — when what the book shows and what’s actually trading don’t match. If a bull trap is detected, both the entry and the rebuy are blocked, so it never buys into a fake push. You’ll see 🪤 Trap guard: CLEAR, 🐂 Bull trap or 🐻 Bear trap live in the sidebar. This protection is on by default.
+
 ---
 ## 🔹 5. Institutional Absorption
 When large players (institutions, market makers) are defending a price level, they absorb incoming sell pressure without allowing the price to drop. This shows up as:
