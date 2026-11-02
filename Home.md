@@ -1,6 +1,43 @@
 # 🌊 OrderFlow - Magic
 **Entries driven by real market pressure. Not candles. Not RSI. The actual order book.**
 _Read what institutions are doing. Trade alongside them._
+
+> 📘 This wiki covers **OrderFlow Magic 1.2.20** (Wick Magic Spot v2.9.v33).
+
+---
+## 🆕 What's New in OrderFlow Magic 1.2.20
+**💰 New in 1.2.20**
+- **[Compound Profits grows with your capital](#-7-compound-profits)** — the Trade Size now grows in proportion to the profit made versus your Total Capital, on every buy, instead of adding the full offset to every order.
+- **Less log noise** — a change of S/R zone is logged and applied once per change, instead of on every tick until the next re-buy.
+
+**Also in 1.2.19**
+**🔬 Tape everywhere**
+- **Own tape feed on 12 exchanges** — Wick Magic reads the public trade tape directly on Hyperliquid, AsterDex, Binance, Bybit, Bitget, Kraken, MEXC, Crypto.com, HTX, Coinbase, KuCoin and OKX. The tape source is chosen automatically.
+- **Binance tape without API-key issues** — if Gunbot's core returns an API-key error for public trades, the tape is read from Binance's public feed instead.
+- **Signal Exchange** — read the Signal Pair from a different exchange than the one you trade on.
+
+**🎯 Smarter entries**
+- **[Chop Guard](#-chop-guard)** — fresh OrderFlow buys are held back while the market moves sideways.
+- **Protections tab** — ATR Strength, ROC Momentum and Chop Guard are grouped in one editor tab.
+- **Cleaner calibration** — flat, no-trade candles are no longer used to train the GA, and the live entry gate reads exactly the same signal the GA trains on.
+- **Trap guard direction fix** — the spike direction used by the trap guard is now always read correctly.
+
+**📤 Smarter exits**
+- **[Stuck Gate Fallback](#-stuck-gate-fallback)** — a partial sell whose target has been reached for a few candles fires even if the order book never turns bearish enough.
+- **[TA Exit Mode](#-ta-exit-mode)** — keep OrderFlow entries, use the classic TA logic for partial sells.
+- **Dump Protection floor** now defaults to **0.45%**.
+
+**🛡️ Protection**
+- **[Kill Position](#-kill-position-hard-stop)** — an optional hard stop for the full bag, in USD or in % below your average entry.
+- **[Order safety](#%EF%B8%8F-order-safety)** — no buy is sent when your free quote balance cannot pay for it, and repeated identical order failures pause orders on that pair instead of looping.
+
+**📈 Compound, sidebar & chart**
+- **Compound Profits** — seeded only while you hold a bag, and switching it off clears the cycle trackers, so turning it back on mid-cycle starts clean.
+- **Readable sidebar** — prices with the order book's decimals, coin amounts with the exchange's lot size, percentages with two decimals.
+- **Smart Capital tile** shows `ENABLED`, `DISABLED` or `FIRED`.
+- **[Chart lines](#-chart-lines)** — the Futures line layout, with the next OrderFlow rebuy trigger drawn on the chart.
+- **Fear & Greed tab** — Alternative.me, CoinMarketCap and Mimix in one tab. Mimix uses CoinMarketCap's own sentiment bands when CMC is the source.
+
 ---
 ## 🔹 1. What is OrderFlow Trading?
 Most trading strategies read **candles** — they look at where the price has been and try to predict where it goes next. That's called **technical analysis**.
@@ -18,8 +55,13 @@ By looking at whether real market participants are initiating buys or sells (the
 - If the order book looks bullish **and** recent trades confirm buyers are aggressive → strong entry signal
 - If the order book looks bullish but real trades show sellers are dominant → conflicting signal, skip
 This is the same information professional traders on trading floors have used for decades. Wick Magic brings it to your automated bot.
+### Where the Tape Comes From
+Wick Magic reads the public trade tape **directly from the exchange** on **Hyperliquid, AsterDex, Binance, Bybit, Bitget, Kraken, MEXC, Crypto.com, HTX, Coinbase, KuCoin and OKX**, through its own live connections. On every other exchange it uses the trade history provided by Gunbot. There is nothing to configure: the source is always chosen automatically.
+
+On Binance, if Gunbot's core answers the public trade request with an API-key error, the tape is read from Binance's public feed instead, so tape confirmation keeps working.
+
 ### What Happens When PTH Is Not Available?
-Not all exchanges expose public trade history through Gunbot yet. For example, Bybit does not currently provide PTH data. **This is perfectly fine — OrderFlow Mode works with full accuracy without it.**
+If an exchange provides no trade history at all, **OrderFlow Mode still works with full accuracy.**
 The order book is the **primary signal source**. PTH is an optional second layer of confirmation that adds extra precision when available, but the system is designed to operate without it. Here's what happens on exchanges without PTH:
 - **Tape Confirmation** — automatically skipped. The entry proceeds based on the order book signal alone, without requiring PTH delta confirmation.
 - **Institutional Absorption** — automatically skipped. The bot cannot detect absorption patterns without trade history, so it neither confirms nor blocks on this basis.
@@ -27,20 +69,20 @@ The order book is the **primary signal source**. PTH is an optional second layer
 - **GA Calibration** — trains on **pure order book imbalance** instead of the combined OB+PTH blend. The GA still calibrates thresholds correctly — it just uses one data source instead of two.
 In practice, the order book imbalance is the core signal that drives everything. PTH adds a refinement layer — it's the difference between a good signal and a slightly better-confirmed signal. Pairs running without PTH still enter and exit based on real market pressure from the live order book.
 **You'll know PTH is unavailable** when the sidebar shows `🔬 PTH trades 0 (n/a)`. The bot logs `⚠️ PTH not available` once at startup and then runs normally.
+
 ---
 ## 🔹 2. The Machine Learning Engine
 One of the most powerful parts of the OrderFlow Magic is that it **calibrates itself autoMagically** using a custom Genetic Algorithm (GA).
 ### What is a Genetic Algorithm?
-A genetic algorithm mimics evolution. Instead of hard-coding "buy when imbalance > 0.35", the algorithm:
-1. Creates a **population of candidate thresholds** (e.g., 60 random buy/sell threshold pairs)
-2. Tests each candidate against the last 200–2000 real candle samples for this specific pair
-3. **Scores each candidate** — did it correctly predict the next candle direction?
-4. **Selects the best performers**, breeds them (crossover + mutation), and runs again
-5. After many generations, the best-performing threshold pair becomes the live trading threshold
+A genetic algorithm borrows the idea of natural selection. Instead of hard-coding "buy when imbalance > 0.35", the strategy:
+1. Proposes many **candidate buy/sell thresholds**
+2. Tests them against **this pair's own recent market history**
+3. Keeps the candidates that would have traded best and **evolves** new ones from them
+4. Repeats until a clear winner emerges, which becomes the live trading threshold
 This means on USDT-ETH the GA might settle on `buyTh: 0.52` while on USDT-BTC it settles on `buyTh: 0.38` — because the two markets behave differently. No manual tuning needed.
 ### Continuous Adaptation
 The GA recalibrates every 4 hours by default. If market volatility changes significantly (ATR regime change), it recalibrates immediately. Your thresholds are always tracking current market conditions.
-The GA trains on a **sliding window** of samples — by default up to 1000 candles. When a new sample arrives, the oldest one falls off the end. This means each recalibration sees the most recent ~75 hours of data (on 5m candles), not just the last 4 hours. The samples are **never wiped** on recalibration — they accumulate continuously and the GA simply reads whatever is in the buffer at calibration time.
+The GA trains on a **rolling window** of recent samples, so each recalibration sees several days of this pair's behavior, not just the last 4 hours. Samples are **never wiped** on recalibration: they keep accumulating, and the oldest ones simply roll off. Flat candles where nothing traded are skipped, so quiet periods cannot dilute the training data.
 **What you see in the sidebar:**
 - `🧬 GA samples` — how many candles have been collected for training (needs 180 minimum)
 - `🟢 Buy threshold` — the GA's current calibrated buy level
@@ -49,14 +91,15 @@ The GA trains on a **sliding window** of samples — by default up to 1000 candl
 ### Warmup Sampling
 When you add a **brand new pair** that Gunbot has never traded before, the GA starts with zero samples — there's no historical data to calibrate against. By default, **Warmup Sampling** is enabled — this blocks new orderflow entries until enough calibration samples have been collected (default 180 samples, which takes roughly 15 hours on 5m candles or 45 hours on 15m candles).
 This ensures the very first trade fires with properly calibrated thresholds tuned to current market conditions, instead of relying on static fallback values that may not match this pair's behavior.
-**Restarting the bot does not reset samples.** All collected samples, calibrated thresholds, and calibration timers are stored in the pair's `Store`, which persists to disk. A restart simply reloads the existing data and picks up where it left off — no recalibration or re-warmup needed.
+**Restarting the bot does not reset samples.** All collected samples, calibrated thresholds, and calibration timers are saved with the pair and persist to disk. A restart simply reloads the existing data and picks up where it left off — no recalibration or re-warmup needed.
 Re-buys are **never blocked** by warmup — only fresh entries without an existing bag. If you prefer to start trading immediately on new pairs using fallback thresholds, you can disable this in the GUI.
 You'll see the warmup progress in the sidebar: `🧬 GA samples 45 / 180 ⛔` means entries are blocked until the counter reaches 180. Once the minimum is reached, the ⛔ disappears and the GA runs its first calibration.
-### Combined Imbalance
-The GA trains on **combined imbalance** — a weighted blend of:
+### Combined Signal
+The GA trains on a **combined signal** built from:
 - The live order book imbalance (what is sitting there right now)
-- The PTH delta (what trades actually executed in the last 90 seconds)
-This makes the GA's training data richer than pure order-book snapshots, as it captures the distinction between passive liquidity and active aggression.
+- The tape (what trades actually executed in the last 90 seconds)
+This makes the training data richer than pure order-book snapshots, as it captures the difference between passive liquidity and active aggression. The live entry gate reads **exactly the same combined signal** the GA trains on, so the calibrated thresholds always match what the bot trades on.
+
 ---
 ## 🔹 3. Support & Resistance Confluence
 Even with a perfect orderflow signal, buying in the middle of nowhere is risky. Wick Magic adds a **multi-timeframe S/R gate** that ensures entries only happen near meaningful price levels.
@@ -78,7 +121,7 @@ This is what separates a meaningful entry from a noise trade.
 Even with the S/R gate ensuring entries happen at real support levels, there's a risk: when price **oscillates around the same support zone**, the orderflow signal can fire multiple re-buys at essentially the same price. You end up stacking buys without any real downward progression — just noise around the same level.
 **Max Re-Buys per S/R Level** solves this by capping how many re-buys are allowed at the **same S/R confluence level**. Once exhausted, new re-buys are blocked until price reaches the **next lower support zone**. This is pure orderflow logic — the bot uses the existing S/R confluence system to determine whether price has genuinely moved to a different level, not just a fixed percentage drop.
 **How it determines "same level":**
-Every time a re-buy fills, the bot records which S/R zone the price was in (the level's `mid`, `bottom`, and `top`). On the next re-buy attempt, it checks whether the previous recorded level falls inside the current level's band. If it does → same level, increment the counter. If it doesn't → price has moved to a genuinely different support, reset and allow.
+Every time a re-buy fills, the bot remembers which S/R zone the price was in. On the next re-buy attempt it checks whether price is still in that same zone (using your **S/R Confluence Zone (%)** as the tolerance, and the nearest level when several overlap). Same zone → the counter goes up. A genuinely different support → the counter resets and buying is allowed.
 **Practical example:**
 > `OF_MAX_REBUY_TRADES` is set to 3. ETH is near the $2,200 support zone.
 >
@@ -91,9 +134,10 @@ Every time a re-buy fills, the bot records which S/R zone the price was in (the 
 **Partial sells reset the zone counter.** When a partial sell executes, the counter goes back to 0 and the level reference is cleared. This makes sense: you've realized some profit, reduced your position, and the market dynamics may have changed — the bot should be free to re-evaluate from scratch.
 **Full sells auto-clean everything** — the zone tracking variables are not preserved across bag cycles.
 You'll see the current state in the sidebar: `🏗️ S/R zone 2/3` (green) or `🏗️ S/R zone 3/3` (red = exhausted). Set to 0 to disable (unlimited re-buys per level). Requires S/R Confluence enabled.
+
 ---
 ## 🔹 4. Bull & Bear Trap Detection
-Markets sometimes fake a move to shake out traders before reversing. A bull trap is a sharp push upward that quickly reverses. A bear trap is a sudden drop that quickly bounces back. Wick Magic cross-checks the order book shape against the actual trade tape to detect when a price move looks suspicious — when what the book shows and what’s actually trading don’t match. If a bull trap is detected, both the entry and the rebuy are blocked, so it never buys into a fake push. You’ll see 🪤 Trap guard: CLEAR, 🐂 Bull trap or 🐻 Bear trap live in the sidebar. This protection is on by default.
+Markets sometimes fake a move to shake out traders before reversing. A bull trap is a sharp push upward that quickly reverses. A bear trap is a sudden drop that quickly bounces back. Wick Magic cross-checks the order book shape against the actual trade tape to detect when a price move looks suspicious — when what the book shows and what’s actually trading don’t match. If a bull trap is detected, both the entry and the rebuy are blocked, so it never buys into a fake push. You’ll see 🪤 Trap guard: CLEAR, 🐂 Bull trap or 🐻 Bear trap live in the sidebar. This protection is on by default. In 1.2.19 the direction of the order book spike is always read correctly, so a bull trap can no longer be reported as a bear trap or the other way round.
 
 ---
 ## 🔹 5. Institutional Absorption
@@ -103,6 +147,7 @@ When large players (institutions, market makers) are defending a price level, th
 - Strong bid side holding in the order book
 Wick Magic detects this pattern and uses it as **extra confirmation** for entries. When Institutional Absorption is enabled, a bearish tape signal is not enough to block entry if the data shows institutional buyers are absorbing the selling.
 Best used on major pairs (BTC, ETH, SOL) where institutional participation is real.
+
 ---
 ## 🔹 6. Institution Hours
 Crypto trades 24/7, but institutional volume isn't evenly distributed. The bulk of real order flow — hedge funds, market makers, prop desks — concentrates during the **London session** (7–8 AM UTC) through the **New York close** (9 PM UTC). Outside those hours, order books are thinner, spoofing is more common, and absorption signals become less reliable.
@@ -133,23 +178,31 @@ The `🏦 Inst. Hours` tile shows the current state:
 - `🔍 SCOUT (UTC 3h)` — dead zone, elevated thresholds
 - `🚫 BLOCKED (UTC 3h)` — dead zone, entries disabled
 The tile's tooltip also shows the active Weekend Mode (Scout / Block / Full). On weekends, a 🌴 indicator appears as a reminder.
+
 ---
 ## 🔹 7. Compound Profits
 Compound Profits automatically adjusts your Trade Size based on cumulative realized profit or loss across completed trading cycles.
 ### How It Works
-Every time a full sell closes a position, the bot calculates the cycle's PnL (total sell revenue minus total buy cost) and adds it to a running offset. This offset is then applied to your base Trade Size for the next cycle:
-- **After a winning cycle:** your next entries are slightly larger, because the offset is positive
-- **After a losing cycle:** your next entries are slightly smaller, because the offset is negative
+Every time a full sell closes a position, the bot calculates the cycle's PnL (total sell revenue minus total buy cost) and adds it to a running offset: the total profit or loss of your completed cycles.
+
+**Since 1.2.20 the Trade Size grows in proportion to that profit versus your Total Capital.** If your completed cycles made +5% of your Total Capital, every buy of the next cycle (entries and re-buys) is 5% bigger. If they lost 5%, every buy is 5% smaller.
+- **After winning cycles:** your next buys are slightly larger, in line with your real return
+- **After losing cycles:** your next buys are slightly smaller
 - **Safety floor:** your Trade Size can never drop below 25% of the base value, no matter how negative the offset becomes
-The offset is saved to your config file and survives restarts. It only affects Orderflow entries and re-buys — legacy entries and DCA are not touched.
+- **Why it changed:** before, the full offset was added to every buy of the cycle, re-buys included, so a few winning cycles plus several re-buys could use far more capital than the profit actually made. Existing offsets keep working with the new rule. If Total Capital is not set, the offset is added as a fixed amount, as before.
+
+The offset is saved to your config file and survives restarts. (The Classic/TA branch has its own **Compound Profits (Classic/TA)** switch.)
+
+**Cycle tracking (1.2.19).** If you switch Compound on in the middle of a cycle, the current cycle's cost is rebuilt from your order history, oldest to newest, and only while you actually hold a bag, never right after a close. Switching Compound off clears the cycle trackers, so turning it back on later starts clean.
 **Practical example:**
-> Your Trade Size is 50 USDC. After three profitable cycles, the cumulative offset is +3.20 USDC. Your next entries use 53.20 USDC each. After a losing cycle that costs -1.50, the offset drops to +1.70, so entries become 51.70 USDC.
+> Your Total Capital is 1,000 USDC and your Trade Size is 50 USDC. After three profitable cycles, the cumulative offset is +30 USDC (+3% of your capital). Your next buys use 51.50 USDC each. After a losing cycle that costs -15, the offset drops to +15 (+1.5%), so buys become 50.75 USDC.
 The offset rounds to 2 decimals for stablecoin pairs (USDT, USDC, etc.) and 8 decimals for BTC/ETH base pairs.
 **What you see in the sidebar:**
-The `💰 Compound` tile shows: `+3.20 → 53.20` (offset → effective Trade Size), colored green when positive and red when negative.
+The `💰 Compound` tile shows the offset and the effective Trade Size, colored green when positive and red when negative.
+
 ---
 ## 🔹 8. ATR Strength Classifier & ROC Acceleration Filter
-Two optional entry filters that read momentum and volatility intensity to keep the bot out of weak setups — independent of the GA threshold itself. Both are off by default and stack with everything else (Vol Gate, Institution Hours scout multiplier, etc.).
+Three optional entry filters that read momentum, volatility intensity and trend strength to keep the bot out of weak setups — independent of the GA threshold itself. All are off by default, stack with everything else (Institution Hours scout multiplier, etc.), and live together in the **Protections** tab of the editor.
 ### 📊 ATR Strength Classifier
 **Why it matters:** a single calibrated buy threshold doesn't fit every volatility regime equally well. A market that's gone completely quiet and a market that's gone completely unhinged both tend to produce noisier, less reliable orderflow signals than one trading at its normal pace.
 **What it does:** continuously compares the current ATR against its own recent rolling average and classifies the market into one of five intensity tiers, from very quiet to extremely volatile. Quiet and extreme tiers raise the bar for new entries — the imbalance needs to clear a stricter threshold. Normal and healthy-trend conditions are left at the GA's calibrated level, untouched. The adjustment only ever applies to fresh buy entries — it never affects sells, partial exits, or rebuys.
@@ -161,6 +214,15 @@ Two optional entry filters that read momentum and volatility intensity to keep t
 **What you see in the sidebar:**
 - `📊 ATR Strength` — current intensity level and live entry-threshold multiplier. Only visible when the classifier is enabled.
 - `📉 ROC Filter` — confirms the filter is active along with your configured span/bars/magnitude. Only visible when the filter is enabled.
+### 🌀 Chop Guard
+**Why it matters:** in a flat, ranging market the order book flickers constantly. Imbalance readings cross the threshold again and again, buys fire, and price goes nowhere.
+**What it does:** Chop Guard is a **hard block**. It reads the **ADX** (trend strength) for the pair on its own **Candle Period**. While ADX stays below your floor, the market has no real trend and **fresh OrderFlow buys are held back**. As soon as ADX rises back above the floor, buys are allowed again. Re-buys into an open bag and all sells are never affected. If there is no ADX reading yet, the guard does not block.
+**How to activate:** enable **Chop Guard** (requires Orderflow Mode) and set the **ADX Floor** (default `18`, range 5–35). Higher = more conservative, more entries blocked.
+**What you see in the sidebar:**
+- `🌀 Chop Guard ✅ OK · ADX 27.4 / 18` — trend strong enough
+- `🌀 Chop Guard ⛔ BLOCKING · ADX 14.2 / 18` — sideways, fresh buys held back
+- Hover the tile to see when it last blocked and how many blocks it has made.
+
 ---
 ## 🔹 9. Dump Protection
 During a sharp price drop, the bot's first partial sell fires normally — a chunk of the bag is sold at a profit relative to the lowest buy lots. But after that first partial, the remaining lots in the bag often have higher buy prices. The normal **Minimum Profit (%)** requirement may be too high for these lots to qualify, which means the bot stops selling chunks and just sits there while the price keeps falling.
@@ -170,25 +232,54 @@ When all of these conditions are true at the same time:
 1. **Dump Protection is enabled** (on by default)
 2. The **orderflow exit gate confirms bearish** — the order book shows selling pressure above the GA-calibrated sell threshold
 3. The current **Minimum Profit (%)** is higher than the **Dump Protection Floor (%)**
-…then the profit requirement for partial sells is temporarily lowered to the floor value (default 0.2%). This allows the bot to keep firing consecutive partial sells as price drops, instead of getting stuck after the first one.
-The floor of 0.2% is set to cover typical maker/taker fees with a small safety margin — low enough to keep selling during a dump, high enough to not sell at an actual loss after slippage.
+…then the profit requirement for partial sells is temporarily lowered to the floor value (default 0.45%). This allows the bot to keep firing consecutive partial sells as price drops, instead of getting stuck after the first one.
+The default floor of 0.45% is set to cover typical maker/taker fees plus slippage with a safety margin — low enough to keep selling during a dump, high enough to not sell at an actual loss after slippage.
 ### When It Deactivates
 Dump Protection is **not a permanent state**. It only applies on candles where the orderflow exit gate is actively bearish. The moment the order book pressure shifts back to neutral or bullish, the normal Minimum Profit requirement is restored. There is no manual reset needed — it's fully automatic and reactive.
 ### Practical Example
 > Your Minimum Profit is 0.9%. The bot just did a partial sell on the cheapest lots. The remaining lots were bought at higher prices and need a 0.9% margin to qualify — but price is now below that. Without dump protection, the bot would wait.
 >
-> The orderflow exit gate reads bearish (imbalance -0.55, below the sell threshold of -0.35). Dump Protection activates: the profit floor drops to 0.2%. More lots now qualify → **another partial sell fires**. Price keeps dropping, OF stays bearish → **another chunk sold**. Each partial sell reduces your exposure during the dump.
+> The orderflow exit gate reads bearish (imbalance -0.55, below the sell threshold of -0.35). Dump Protection activates: the profit floor drops to 0.45%. More lots now qualify → **another partial sell fires**. Price keeps dropping, OF stays bearish → **another chunk sold**. Each partial sell reduces your exposure during the dump.
 >
 > Price stabilizes, the order book flips neutral → dump protection deactivates, Minimum Profit returns to 0.9%.
 ### Configuration
 Two settings control this feature:
 - **Partial Sell: Dump Protection** (on/off) — master switch, enabled by default
-- **Dump Protection Floor (%)** — the temporary profit floor during confirmed dumps (default 0.2%, range 0.05–1%)
+- **Dump Protection Floor (%)** — the temporary profit floor during confirmed dumps (default 0.45%, range 0.05–1%)
 Both are available in the GUI under the OrderFlow section. Lower floor = more aggressive selling during dumps, higher floor = more conservative.
+### 🧷 Stuck Gate Fallback
+Sometimes price sits above the partial sell target for a while, but the order book never turns bearish enough for the OrderFlow exit gate to confirm. Without help, the sidebar would show a reachable target forever.
+With **Partial Sell: Stuck Gate Fallback** on (default), once price has stayed above the partial sell target for **Stuck Gate Fallback Candles** (default `2`, range 1–10) without the gate confirming, the strategy relaxes to the classic TA exit and fires the partial sell anyway. Lower values react faster; higher values give the order flow more time. It works alongside Dump Protection.
+### 📐 TA Exit Mode
+Prefer OrderFlow for entries but the classic exit behavior for partial sells? Turn on **Partial Sell: TA Exit Mode**. With Orderflow Mode active, partial sells then use the classic TA logic instead of the order book imbalance. Same Quote Ratio, Keep Quote and every partial sell guard still apply. It has no effect when Orderflow Mode is off.
+
 ---
 ## 🔹 10. Same Quote Ratio for Sells
 When enabled, partial sells keep the same quote ratio used on entries instead of recalculating size only from the current bag value. This helps align partial exits with your per-trade risk profile and FGI Mimix scaling, so capital usage stays consistent across the whole position lifecycle.
 Without this setting, partial sell sizes are computed from the current bag — which can drift from the original entry sizing when FGI scaling or other dynamic factors change between entry and exit.
+
+---
+## 🔪 Kill Position (Hard Stop)
+*An optional safety net for the full bag, independent of the normal exit logic.*
+
+**Kill Position** is off by default. When enabled, it closes the **whole position at market** once the loss you allow is reached. It does not replace trailing, partial sells or the normal exits — it only acts when everything else did not.
+
+| Stop Loss Mode | Fires when |
+|---|---|
+| `USD` (default) | The unrealized loss of the bag reaches **Kill Position Loss ($)** (default `50`) |
+| `PERCENT` | Price drops **Kill Position Loss (%)** (default `5`) below your average entry |
+
+After a kill, the strategy waits a short moment before it can fire again, so stale bag data from the exchange right after the close can never trigger a second kill. A notification appears in the GUI with the reason.
+
+> **Tip:** use it as a disaster stop, not a tight stop. On spot your bag cannot be liquidated, so a wide stop that only catches real crashes is usually the right choice.
+
+### 🛡️ Order Safety
+- **No buy without funds.** If your free quote balance (USDT, USDC...) cannot pay for the order, the buy is skipped and logged instead of being sent and rejected by the exchange.
+- **Failure circuit breaker.** If the same order keeps failing on the exchange, orders of that side are paused for a while on that pair instead of retrying in a loop. A failing buy no longer pauses your sells.
+- **Order ids** are read correctly on Bybit and Coinbase, and a Coinbase market order with an unclear result is treated as filled, so it is never sent twice.
+- **Settings isolation.** If Gunbot's core hands a pair the settings of a neighbour pair, the strategy rebuilds the right settings from `config.js` before trading.
+- **Fees** come from a single source: your exchange configuration in Gunbot.
+
 ---
 ## 🔹 11. Signal to Pair (Cross-Pair OrderFlow)
 Some exchanges restrict which base currencies you can trade with. For example, under MiCA regulations in the EU, exchanges may limit your stablecoin options — your capital might sit in USDC while USDT pairs have far deeper liquidity. The result: you're forced to trade on USDC-BTC, but the order book is thin, spoofing is easier, and the GA calibrates against noisy, low-volume data.
@@ -199,6 +290,9 @@ When a Signal Pair is configured, the bot transparently redirects all orderflow 
 - **PTH tape** reads executed trades from the signal pair, giving the delta and absorption checks a reliable data stream
 - **GA calibration** trains its thresholds against the signal pair's order book history, producing thresholds tuned to the liquid market rather than the thin one
 - **Entries and exits** execute on your trading pair (e.g., USDC-BTC) at that pair's actual bid/ask prices
+### Signal Exchange (Cross-Exchange)
+The signal pair can also live on a **different exchange**. Set **Signal Exchange** to the exchange that holds the liquid pair, for example trade on Hyperliquid while reading the order book and tape from a deeper market elsewhere. Leave it empty to use the same exchange as your trading pair. The signal pair must be cycling on that exchange in Gunbot.
+
 The signal pair must be **actively cycling in Gunbot** — it needs to be added as a pair so the platform fetches its orderbook and trade data. It does not need to be trading — you can disable buy and sell on the signal pair so it only acts as a data source.
 ### How to Configure It
 **Step 1 — Add the signal pair to Gunbot.**
@@ -222,6 +316,7 @@ Once configured, the **Overview Panel** for your trading pair will show a `📡 
 - `📡 Signal Pair: USDT-BTC ✅` — signal pair linked and receiving data
 - The imbalance, thresholds, PTH trades, and absorption readings all come from the signal pair
 - The price, break-even, ROE, and all execution data come from your trading pair
+
 ---
 ## 🔹 12. OrderFlow Presets
 Two pre-tuned profiles for the OrderFlow branch:
@@ -233,7 +328,7 @@ Fast entries. 5m candles. Designed for 24/7 operation on liquid pairs.
 - Absorption detection off (speed over precision)
 - Dump Protection enabled — keeps partial sells flowing during sharp drops
 - Re-Buy Above: Only After Partial Sell enabled — won't stack above cost until it's proven it can take a partial profit
-- Warmup Sampling enabled (180 min samples) — waits for GA calibration before first entry
+- Warmup Sampling enabled — waits for GA calibration before first entry
 ### `orderflow_institutional`
 Slower, higher-conviction entries. 15m candles. Designed for quality setups during active hours.
 - Buy Cooldown: 3 candles (45 min between rebuys on 15m)
@@ -244,24 +339,29 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 - Smart Capital enabled at 90% threshold
 - Dump Protection enabled — keeps partial sells flowing during sharp drops
 - Re-Buy Above: Only After Partial Sell enabled
-- Warmup Sampling enabled (120 min samples — faster warmup for 15m candles, max 500 sample window)
+- Warmup Sampling enabled, with a faster warmup suited to 15m candles
+
 ---
 ## 🔹 13. OrderFlow Settings Reference
+Settings are listed with the **GUI labels** you see in the Gunbot editor. Classic TA, trailing, DCA and Fear & Greed settings are shared with Wick Magic and documented in the [Wick Magic wiki](https://github.com/truitaman/wickmagic/wiki).
 ### 🌊 Core OrderFlow
 | Setting | Description | Default |
 |---------|-------------|--------:|
-| Enable Orderflow Mode | Master switch. All entries and rebuys driven by live OB imbalance and tape. | false |
+| Enable Orderflow Mode | Master switch. All entries and rebuys driven by live OB imbalance and tape. Classic entries and the classic DCA are disabled while it is on. | false |
 | Signal Pair (cross-pair OF) | Read OB and PTH signals from a different, more liquid pair while executing trades on this one. The signal pair must be actively cycling in Gunbot. Leave empty to use the trading pair's own data. See [Signal to Pair](#-11-signal-to-pair-cross-pair-orderflow). | _(empty)_ |
+| Signal Exchange | Exchange the Signal Pair is read from, when it lives on a different exchange. Leave empty to use the trading pair's exchange. | _(empty)_ |
 | PTH Tape Confirmation | Checks delta ratio, net delta and price drift from the last 90 seconds of real trades | true |
-| Institutional Absorption | Detect large players defending levels by absorbing sell pressure | false |
-| Trap Guard | Block entries on bull traps and rebuys on bear traps | true |
+| Institutional Absorption | Detect large players defending levels by absorbing sell pressure | true |
+| Iceberg Confirmation | Require hidden large bid orders near best bid for entry | false |
 | Exit: Ignore Side | Allow OF-driven partial sells without needing a bearish OB signal | false |
-| Exit: Ignore All OF Filters | Bypass **all** orderflow gates on exits — side, imbalance threshold, iceberg. Both full exits and partial sells fire based on profit math alone. When your configured MIN_PROFIT is reached, the sell executes regardless of order book conditions. Dump Protection will not lower the profit floor while this is active. | false |
 | Partial Sell: Orderflow Gate | Force OF-signal partial exits even on classic-entry pairs (Orderflow Mode off) | false |
+| Partial Sell: TA Exit Mode | With Orderflow Mode on, use the classic TA logic for partial sells instead of the order book imbalance. See [TA Exit Mode](#-ta-exit-mode). | false |
 | Partial Sell: Dump Protection | During confirmed dumps, lower the profit floor so consecutive partial sells keep firing. Only activates when the orderbook confirms bearish pressure. | true |
-| Dump Protection Floor (%) | Minimum profit per partial sell chunk when dump protection is active. Covers typical fees with safety margin. Lower = more aggressive, higher = more conservative. | 0.2 |
+| Dump Protection Floor (%) | Minimum profit per partial sell chunk when dump protection is active. Lower = more aggressive, higher = more conservative. Range 0.05–1. | 0.45 |
+| Partial Sell: Stuck Gate Fallback | When price stays above the partial sell target for N candles without the OF gate confirming, fire the partial sell with the TA exit. See [Stuck Gate Fallback](#-stuck-gate-fallback). | true |
+| Stuck Gate Fallback Candles | Candles above the target before the fallback fires. Range 1–10. | 2 |
 | Same Quote Ratio for Sells | Partial sells keep the same quote ratio used on entries instead of recalculating from bag value | false |
-### 📊 ATR Strength & ROC Filters
+### 🛡️ Protections
 | Setting | Description | Default |
 |---------|-------------|--------:|
 | ATR Strength Classifier | Master switch. Classifies current volatility intensity (vs its own recent history) into tiers and adjusts the entry threshold accordingly — quieter or more extreme conditions raise the bar. See [ATR Strength Classifier & ROC Acceleration Filter](#-8-atr-strength-classifier--roc-acceleration-filter). | false |
@@ -270,25 +370,20 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | ROC Candle Span | Number of candles between each ROC measurement. 1 = compare each close to the immediately previous close. | 1 |
 | ROC Lookback Bars | How many consecutive ROC readings must all be decreasing to trigger the block. Range 2–6. | 3 |
 | ROC Min Magnitude % | Minimum peak ROC magnitude required to activate the deceleration check. Filters out micro-movements. | 0.2 |
-### 💰 Compound & Warmup
+| Chop Guard | Holds back fresh OrderFlow buys while the market moves sideways. Requires Orderflow Mode. See [Chop Guard](#-chop-guard). | false |
+| ADX Floor | Fresh buys are blocked while ADX is below this value, read on the pair's own Candle Period. Range 5–35. | 18 |
+### 💰 Capital, Compound & Warmup
 | Setting | Description | Default |
 |---------|-------------|--------:|
-| Compound Profits | Adjust Trade Size by cumulative realized PnL after each completed cycle. Safety floor at 25% of base Trade Size. | false |
+| Strategy Preset | `orderflow_scalp` and `orderflow_institutional` are the OrderFlow presets (see Section 12). The other presets (`default`, `wick_scalp`, `fast_momentum`, `trend_sniper`, `swing_hunter`, `position_flow`) are classic Wick Magic profiles. `customized` = full manual control. | default |
+| Total Capital | Total capital used to calculate exposure. Preserved across presets. | 1000 |
+| Trade Size Per Entry | Amount used for each individual buy. Preserved across presets. | 30 |
+| Min Position Value to Sell | Minimum order value the exchange accepts. Preserved across presets. | 5 |
+| Compound Profits (OrderFlow) | Adjust Trade Size by cumulative realized PnL after each completed cycle. Safety floor at 25% of base Trade Size. | false |
+| Compound Profits (Classic/TA) | Same, for the classic entry branch. | false |
 | Warmup Sampling | Block new entries until enough GA calibration samples are collected. Rebuys are never blocked. | true |
-### 🧬 Calibration (Genetic Algorithm)
-| Setting | Description | Default |
-|---------|-------------|--------:|
-| Enable Calibration | Let the GA auto-tune buy/sell thresholds to this pair | true |
-| Recalibrate Every (hours) | Hours between full recalibrations | 4 |
-| Min Training Samples | Candles needed before the GA runs for the first time | 180 |
-| Max Training Samples | Maximum candle history the GA uses (older data dropped via sliding window) | 1000 |
-| ATR Regime Delta (%) | If ATR shifts this much from baseline, force immediate recalibration | 0.5 |
-| GA Population | Candidate threshold pairs per generation | 60 |
-| GA Generations | Breeding cycles per calibration run | 220 |
-| Buy Threshold Fallback | Threshold used before the GA has enough data | 0.35 |
-| Sell Threshold Fallback | Sell threshold fallback | -0.35 |
-| Buy Threshold Max | Hard cap on how high the GA can push the buy threshold | 0.65 |
-| Sell Threshold Min | Hard floor on how low the GA can push the sell threshold | -0.65 |
+
+> **Calibration is automatic.** The GA has no settings to tune in the editor: it calibrates, recalibrates and adapts its training window on its own (see Section 2).
 ### 🔄 Rebuy Settings
 | Setting | Description | Default |
 |---------|-------------|--------:|
@@ -299,7 +394,6 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | Re-Buy Above Last Buy (%) | Allow rebuy when price is this % above last buy (0 = disabled). Ignored when Auto Spread Up is enabled. | 0.5 |
 | Re-Buy Up: Auto Spread | Compute upward spread automatically from ATR instead of the fixed % | false |
 | Re-Buy Up: Auto Spread Timeframe | Which timeframe ATR to use for automatic upward spacing: `period`, `long`, or `daily` | period |
-| Auto Spread: ATR Multiplier | Multiplier applied to the ATR-derived spread. Values > 1 widen spacing, < 1 tighten it. Applies to both directions. | 1.0 |
 | Re-Buy Above: Only After Partial Sell | Block upward rebuys until the position has taken at least one partial profit | true |
 | Re-Buy: Ignore Side | Allow rebuy without requiring bullish OB signal (price level only) | false |
 | Max Re-Buys per S/R Level | Max re-buys allowed at the same S/R support level. When exhausted, blocked until price reaches the next lower support. 0 = unlimited. Requires S/R Confluence enabled. | 0 |
@@ -309,13 +403,6 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | S/R Confluence | Enable multi-timeframe pivot detection and confluence scoring | true |
 | S/R Proximity (%) | Max distance from a S/R zone to allow entry | 1 |
 | S/R Confluence Zone (%) | Max gap between timeframe pivots to merge into one zone | 1.0 |
-### 🧊 Iceberg Detection
-| Setting | Description | Default |
-|---------|-------------|--------:|
-| Iceberg Confirmation | Require hidden large bid orders near best bid for entry | false |
-| Iceberg Volume Threshold (%) | Top percentile of OB volume that qualifies as iceberg | 0.005 |
-| Iceberg Min Levels | Minimum number of iceberg levels required | 1 |
-| Iceberg Near Best Bid (%) | How close to best bid an iceberg must be to count | 0.15 |
 ### 🏦 Institution Hours
 | Setting | Description | Default |
 |---------|-------------|--------:|
@@ -329,9 +416,17 @@ Slower, higher-conviction entries. 15m candles. Designed for quality setups duri
 | Scout: Require Absorption | In scout mode, force absorption detection on even if disabled globally | true |
 | Scout: Require Volume | In scout mode, require current candle volume above average × multiplier | true |
 | Scout: Volume Multiplier | Volume must be at least this × average to allow entries in dead zone | 1.3 |
+### 🔪 Kill Position
+| Setting | Description | Default |
+|---------|-------------|--------:|
+| Enable Kill Position | Emergency hard stop for the full bag, on top of the normal exits. See [Kill Position](#-kill-position-hard-stop). | false |
+| Stop Loss Mode | `USD` = close when the unrealized loss reaches Kill Position Loss ($). `PERCENT` = close when price drops Kill Position Loss (%) below your average entry. | USD |
+| Kill Position Loss ($) | Loss in USD that closes the bag (USD mode). | 50 |
+| Kill Position Loss (%) | Drop below the average entry that closes the bag (PERCENT mode). | 5 |
+
 ---
 ## 🔹 14. The OrderFlow Sidebar
-When you enable Orderflow Mode, the sidebar replaces classic TA metrics with live OrderFlow diagnostics:
+When you enable Orderflow Mode, the sidebar replaces classic TA metrics with live OrderFlow diagnostics. Prices are shown with the order book's own decimals, coin amounts with the exchange's lot size, and percentages with two decimals.
 | Label | What it shows |
 |-------|---------------|
 | 🌊 Signal | Current OB direction: BULLISH / BEARISH / NEUTRAL |
@@ -346,7 +441,6 @@ When you enable Orderflow Mode, the sidebar replaces classic TA metrics with liv
 | 📡 Signal Pair | When configured: shows the linked signal pair name in green (e.g., `USDT-BTC ✅`). Tooltip confirms that OB and PTH signals are read from this pair instead of the trading pair. Only visible when Signal Pair is set. |
 | 🔄 Rebuy enabled | Whether rebuys are active |
 | 🔒 Above guard | WAITING PARTIAL / PARTIAL OK / OFF |
-| 📐 Rebuy spread | `🤖 ↓x.xxx% (daily) ↑x.xxx% (long) ×1.0` when auto spread is on (showing per-direction TF and ATR%), or `📐 MANUAL ↓x% ↑x%` when using fixed percentages |
 | 📉 Entry if drops | Target price for the next downward re-buy. Shows `target ~price`, `🎯 READY TO FIRE` when price is in zone and all gates clear, or `⏳ IN ZONE · waiting` when in zone but a gate is blocking. Tooltip lists which gates are blocking. |
 | 📈 Entry if rises | Target price for the next upward re-buy, or `OFF` when upward re-buys are disabled. Same zone status indicators as Entry if drops. |
 | 🏗️ S/R gate | ON with proximity % / OFF |
@@ -356,6 +450,12 @@ When you enable Orderflow Mode, the sidebar replaces classic TA metrics with liv
 | 🏦 Inst. Hours | FULL POWER / SCOUT / BLOCKED with current UTC hour. Tooltip shows Weekend Mode (Scout / Block / Full) and 🌴 indicator on weekends. Only visible when Institution Hours is ON. |
 | 📊 ATR Strength | Current volatility intensity level and live entry-threshold multiplier, e.g. `💀 DEAD ×1.x`. Shows `warming` briefly after enabling, until the baseline is established. Only visible when ATR Strength Classifier is ON. |
 | 📉 ROC Filter | `✅ Active \| p1 b3 ≥0.2%` showing configured candle span, lookback bars, and magnitude floor. Only visible when ROC Momentum Filter is ON. |
+| 🌀 Chop Guard | `✅ OK · ADX 27.4 / 18` or `⛔ BLOCKING · ADX 14.2 / 18`. Only visible when Chop Guard is ON. |
+| 🌊 Partial SELL | Partial sell state for the current bag |
+| 🤖 Smart Capital | `ENABLED` / `DISABLED` from your config, or `FIRED` once the hard reduction has triggered |
+### 📈 Chart Lines
+The chart uses the same line layout as Wick Magic Futures: the trailing, partial and profit lines are pinned to the right of the price scale, S/R levels are drawn across the full chart, and the original colors are kept. In OrderFlow mode the **next OrderFlow re-buy trigger** is also drawn on the chart, so you can see where the next re-entry would fire.
+
 ---
 ## 🔹 15. Real Trade Example – USDT-ETH OrderFlow Mode
 The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH` at Binance, 5m candles.
@@ -371,6 +471,7 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 - 🐋 Absorption: tape was selling but price was stable → institutional defense confirmed
 - Partial sell executed. Break-even dropped.
 **What the sidebar showed at entry time:**
+```text
 🌊 Signal       BULLISH
 ⚖️ Imbalance    0.6134
 🟢 Buy threshold  0.5801 ✓  (imbalance above threshold)
@@ -378,6 +479,8 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 🪤 Trap guard   CLEAR
 🔬 PTH trades   1000 (3s ago)
 🏗️ S/R gate     ON (±1.0%)
+```
+
 ---
 ## 🔹 16. OrderFlow vs Classic Branch
 | Feature | Classic (TA) | OrderFlow |
@@ -398,17 +501,21 @@ The screenshot below shows Wick Magic running the OrderFlow branch on `USDT-ETH`
 | Warmup protection | None | Warmup Sampling (blocks entries until GA calibrated) |
 | Volatility-aware entries | None | ATR Strength Classifier (5-level intensity multiplier) |
 | Momentum-fade protection | None | ROC Acceleration Filter (blocks decelerating entries) |
+| Sideways protection | None | Chop Guard (blocks fresh buys while ADX is low) |
+| Stuck partial sells | None | Stuck Gate Fallback (TA exit after N candles above target) |
+| Hard stop | Kill Position (USD or %) | Kill Position (USD or %) |
 | Best for | Trending markets, all pairs | Liquid pairs, BTC/ETH/SOL |
 You can also run **both at once**: set Orderflow Mode off with Partial Sell: Orderflow Gate on to use classic TA entries but OF-driven partial exits. This lets you test the exit engine independently before committing to full OrderFlow mode.
+
 ---
 ## 🔹 17. Tips & Best Practices
 - **Start with `orderflow_scalp`** on BTC or ETH. These pairs have deep order books and high PTH trade counts (1000+ samples every minute), giving the GA the best training data.
-- **Don't touch the GA params** until you understand why. The defaults are tuned to balance speed vs accuracy. Increasing gens improves calibration but takes longer.
+- **Let the GA work on its own.** Calibration has no settings to tune: give a new pair its warmup and let it recalibrate.
 - **S/R Proximity at 1%** is the sweet spot for most pairs on 5m. Go to 0.75% for tighter entries on BTC/ETH. Go to 1.5% for lower-liquidity pairs.
 - **Watch `🧬 GA samples`** — when you add a new pair for the first time, the GA is in warmup mode using fallback thresholds (0.35 by default). With Warmup Sampling enabled (recommended), entries are blocked entirely until enough samples are collected. Give it time — the first calibrated trade will be much better than a fallback trade. Restarting the bot does not reset progress — samples persist across restarts.
 - **Exit: Ignore Side enabled** is recommended for partial sell mode. The OF exit doesn't need a fully bearish orderbook — it just needs the market to not be extreme-bullish. Much more responsive for taking partials on rallies.
 - **ATR Strength Classifier and ROC Acceleration Filter are off by default** — turn them on if you find the GA's calibrated threshold alone lets through too many low-conviction entries. ATR Strength is best on pairs that swing between dead-quiet chop and sudden spikes (most altcoins). ROC Acceleration is best on fast-moving pairs where a "bullish enough" imbalance can still be riding a fading candle. Both stack on top of the GA threshold without needing to retune it.
-- **Dump Protection stays on** unless you have a specific reason to disable it. It only activates when the orderbook confirms a real dump, so it won't interfere with normal trading. If you find it too aggressive on a specific pair, raise the Dump Protection Floor from 0.2% to 0.4–0.5% instead of disabling it entirely.
+- **Dump Protection stays on** unless you have a specific reason to disable it. It only activates when the orderbook confirms a real dump, so it won't interfere with normal trading. If you find it too aggressive on a specific pair, raise the Dump Protection Floor above the default 0.45% instead of disabling it entirely.
 - **Trap guard on by default** — it will occasionally block entries that would have been fine. That's the trade-off. On very liquid pairs like BTC the false positive rate is low.
 - **Re-Buy Above: Only After Partial Sell enabled** in both presets — this prevents the bot from raising its average cost before it has demonstrated the position can produce a partial profit. Highly recommended.
 - **Auto Spread Timeframe** — on 5m candles, the period ATR is very tight and can produce rapid-fire re-buys close together. Switch to `long` (4h) or `daily` for wider, more structural spacing that respects the pair's real volatility range. Each direction (up/down) can use a different TF — for example, `daily` for downward re-buys (wider safety net) and `long` for upward momentum stacking (tighter to capture moves). The ATR Multiplier applies to both directions and lets you fine-tune from there.
@@ -417,7 +524,11 @@ You can also run **both at once**: set Orderflow Mode off with Partial Sell: Ord
 - **Compound Profits** — great for long-term compounding on stable pairs like BTC. Start with a conservative Trade Size and let the offset grow over time. Remember that the offset persists across restarts, so if you change your Trade Size significantly, consider resetting the offset to 0 in your config overrides.
 - **Same Quote Ratio for Sells** — enable this when using FGI Mimix Scaling. It ensures your partial exits match the sizing logic used on entries, keeping capital allocation consistent even when sentiment-based multipliers shift between entry and exit.
 - **Signal to Pair** — if your exchange forces you onto an illiquid base (e.g., USDC-BTC due to MiCA), always set a Signal Pair pointing to the equivalent liquid pair (e.g., USDT-BTC). The difference in order book depth is often 50–100×, which directly impacts the quality of every signal the bot reads. Make sure the signal pair is cycling in Gunbot (added as a pair, buy/sell disabled).
-- **No PTH on your exchange?** No problem. OrderFlow Mode works perfectly on exchanges that don't support public trade history (e.g. Bybit). The order book imbalance is the primary signal — PTH just adds extra confirmation when available. You'll see `🔬 PTH trades 0 (n/a)` in the sidebar, and everything else runs normally. The GA calibrates on OB data alone and entries fire based on live order book pressure.
+- **Tape on your exchange.** Hyperliquid, AsterDex, Binance, Bybit, Bitget, Kraken, MEXC, Crypto.com, HTX, Coinbase, KuCoin and OKX have their own live tape feed, everything else uses Gunbot's trade history. If an exchange has no tape at all, OrderFlow Mode still works: you'll see `🔬 PTH trades 0 (n/a)` and the GA calibrates on order book data alone.
+- **Chop Guard for whipsaw pairs.** If a pair keeps buying in sideways ranges and going nowhere, turn on Chop Guard with the default floor of 18.
+- **Kill Position is a disaster stop.** On spot your bag cannot be liquidated; set the loss wide enough that it only catches real crashes.
+- **Keep Stuck Gate Fallback on.** It stops a reachable partial sell target from waiting forever for a bearish order book.
+
 ---
 ## 🛍️ Get the Strategy
 > 🛒 [Purchase the strategy](https://www.gunbot.com/devcommunity/wickmagic)  
